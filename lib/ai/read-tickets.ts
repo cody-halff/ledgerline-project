@@ -23,7 +23,7 @@ For each ticket, decide:
     regulator: has complained or may report to a regulator, consumer body or professional body ABOUT LEDGERLINE, or must report an incident Ledgerline caused.
     chargeback: has disputed, or says they may dispute, a LEDGERLINE charge with their card issuer or bank.
     cancellation: gives notice, asks to cancel or close their Ledgerline account, or says they are leaving.
-  Do not flag when these words appear innocently: an attorney who is one of the customer's staff, a question about how the product handles the customer's clients' chargebacks, cancelling one feature or module, removing a user.
+  Do not flag when these words appear innocently: an attorney who is one of the customer's staff, a question about how the product handles the customer's clients' chargebacks, cancelling one feature or module, removing a user, or closing one office's or entity's sub-account while the main account carries on.
 - trigger_sentence: for any hold flag or dispute, the single sentence from the ticket that best shows it, copied exactly. Otherwise an empty string.
 
 Be literal and conservative. If a ticket is ambiguous, prefer false and null: a person reviews everything you flag, and a wrong flag wastes their time, but do not miss a customer who plainly says they will not pay or plainly threatens to leave or escalate.`;

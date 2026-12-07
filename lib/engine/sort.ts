@@ -183,14 +183,17 @@ export function runEngine(input: EngineInput): EngineOutput {
     //    cancellation ticket goes to the Head of Support before anyone sends a corrected invoice.
     if (custHolds.length > 0) {
       const flags = [...new Set(custHolds.flatMap((h) => h.hold_flags))];
-      const first = custHolds[0];
+      // Lead with the most serious ticket: a real escalation before an open complaint.
+      const first = custHolds.find((h) => h.hold_flags.some((f) => f !== "open complaint")) ?? custHolds[0];
       const alsoDisputed = disputeByInvoice.get(inv.invoice_id) ?? [];
       return {
         ...base,
         grp: "on_hold",
         rule_id: "escalation_check",
         reason:
-          `Ticket ${first.ticket_id} raises ${flags.join(" and ")}: "${first.trigger_sentence ?? ""}"` +
+          `Ticket ${first.ticket_id} (${ticketById.get(first.ticket_id)?.created_at.slice(0, 10)}, marked ${ticketById.get(first.ticket_id)?.status}) raises ${flags.join(" and ")}: "${
+            first.trigger_sentence ?? (ticketById.get(first.ticket_id)?.body ?? "").replace(/\s+/g, " ").slice(0, 180)
+          }"` +
           (alsoDisputed.length ? ` The invoice is also disputed in ${alsoDisputed.map((d) => d.ticket_id).join(", ")}.` : ""),
         owner: flags.some((f) => f !== "open complaint") ? "Head of Support" : am,
         route: flags.some((f) => f !== "open complaint")
@@ -209,10 +212,11 @@ export function runEngine(input: EngineInput): EngineOutput {
 
     // 3. Disputed in a ticket?
     const named = disputeByInvoice.get(inv.invoice_id) ?? [];
-    // A billing dispute that names no invoice still holds the customer's invoices issued before the ticket.
+    // A billing dispute that names no invoice still holds the customer's invoices, unless the invoice was
+    // issued more than 30 days after the ticket (by then it is a different bill).
     const unnamed = (disputeByCustomer.get(inv.customer_id) ?? []).filter((d) => {
       const dt = ticketById.get(d.ticket_id);
-      return dt ? dt.created_at.slice(0, 10) >= inv.issue_date : false;
+      return dt ? dt.created_at.slice(0, 10) >= addDays(inv.issue_date, -30) : false;
     });
     const disputes = named.length ? named : unnamed;
     if (disputes.length > 0) {
