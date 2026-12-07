@@ -177,3 +177,22 @@ person. Counted from the last 12 months of the ledger it is up to 7.1 a week bef
 "What it gets wrong" page.
 
 The rule and calculation script now has 131 checks, all passing.
+
+## Ready for the demo recording
+
+Three things were added so the demo can be recorded from a clean start and can show the hours saved.
+
+| Added | What it does |
+|---|---|
+| Start over (top right) | Clears every reminder, check, decision, applied receipt, setting and time entry. Keeps the AI reads and the dispute briefs, so it takes seconds and the figures cannot shift. |
+| Hours chart on "Against the targets" | Three bars: today, the first two weeks, after that. Headline: 12.7 hours a week back, about 660 hours a year. |
+| Wording fix | The hours table said "1 disputes a week". It now reads "1 dispute a week". |
+
+| Check | Result |
+|---|---|
+| Full "Reload data room" on the live app | 3.5 minutes. 297 tickets read twice, 18 briefs written. Every group count and amount the same as before the reload. |
+| Tickets where the two AI reads disagreed on that reload | 4 (T880019, T880617, T880808, T880964). None holds an invoice. |
+| Demo steps run in order: apply a $62,688 receipt, confirm one AI Reader check, correct a $60,576 disputed invoice with an $8,448 credit, send one reminder, log 25 minutes of reply time | Overdue $633,245 to $509,981. Reminders 28 to 27. AI Reader checks 14 to 13. Receipts 7 to 6. Hours row turns from "Estimate" to "On track". |
+| Start over afterwards | 6 seconds. 297 reads and 18 briefs kept, 0 tickets re-read. Every figure back to the start. No reminders, checks, decisions or time entries left. Failed-card wording unapproved, email in test mode. |
+
+The app was left at that clean start.

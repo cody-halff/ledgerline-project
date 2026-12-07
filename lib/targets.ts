@@ -42,6 +42,7 @@ export type Targets = {
 };
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
+const perWeek = (n: number, noun: string) => `${round1(n)} ${noun}${round1(n) === 1 ? "" : "s"}`;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const monthLabel = (iso: string) => `${MONTHS[+iso.slice(5, 7) - 1]} ${iso.slice(0, 4)}`;
 
@@ -96,8 +97,8 @@ export function buildTargets(input: {
       review: hrs(replies),
       steady: hrs(replies),
       basis: loggedDays
-        ? `Logged: ${loggedMinutes} minutes a day over ${loggedDays} day${loggedDays === 1 ? "" : "s"}. Plus ${round1(disputesPerWeek)} disputes a week at ${MINUTES.disputeAdmin} minutes to send the brief and reissue.`
-        : `Assumed: ${settings.reply_minutes_assumed} minutes a day, not yet logged. It holds only if account managers decide disputes inside the clock. Plus ${round1(disputesPerWeek)} disputes a week at ${MINUTES.disputeAdmin} minutes.`,
+        ? `Logged: ${loggedMinutes} minutes a day over ${loggedDays} day${loggedDays === 1 ? "" : "s"}. Plus ${perWeek(disputesPerWeek, "dispute")} a week at ${MINUTES.disputeAdmin} minutes each to send the brief and reissue.`
+        : `Assumed: ${settings.reply_minutes_assumed} minutes a day, not yet logged. It holds only if account managers decide disputes inside the clock. Plus ${perWeek(disputesPerWeek, "dispute")} a week at ${MINUTES.disputeAdmin} minutes each.`,
     },
   ];
   const today = HOURS_TODAY.finding + HOURS_TODAY.writing + HOURS_TODAY.replies;
