@@ -15,6 +15,7 @@ export type ReminderItem = {
   stage: string;
   template: string;
   reason: string | null;
+  why: string;
   to_name: string | null;
   to_email: string | null;
   left: string | null;
@@ -51,6 +52,8 @@ export function ReminderList({ items, openId }: { items: ReminderItem[]; openId:
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
+  // Set when the Email button opened the row, so the message box takes the cursor.
+  const [compose, setCompose] = useState<string | null>(null);
 
   const editOf = (i: ReminderItem): Edit => edits[i.invoice_id] ?? { subject: i.subject, body: i.body, tone: null, checkedFor: null, opened: false };
   const patch = (i: ReminderItem, change: Partial<Edit>) => setEdits((e) => ({ ...e, [i.invoice_id]: { ...editOf(i), ...change } }));
@@ -164,8 +167,21 @@ export function ReminderList({ items, openId }: { items: ReminderItem[]; openId:
                 ];
                 return (
                   <Fragment key={i.invoice_id}>
-                    <tr className={`border-b border-rule/70 ${isOpen ? "bg-bg" : "hover:bg-bg/50"}`}>
-                      <td className={`${td} font-medium`}>{i.customer}</td>
+                    <tr
+                      onClick={() => {
+                        setCompose(null);
+                        setOpen(isOpen ? null : i.invoice_id);
+                      }}
+                      className={`cursor-pointer border-b border-rule/70 ${isOpen ? "bg-bg" : "hover:bg-bg/50"}`}
+                    >
+                      <td className={`${td} font-medium`}>
+                        <button aria-expanded={isOpen} className="inline-flex items-center gap-1.5 text-left font-medium">
+                          <span aria-hidden className={`inline-block text-[10px] text-muted transition-transform ${isOpen ? "rotate-90" : ""}`}>
+                            ▶
+                          </span>
+                          {i.customer}
+                        </button>
+                      </td>
                       <td className={`${td} whitespace-nowrap`}>{i.invoice_id}</td>
                       <td className={`${td} text-right font-medium whitespace-nowrap`}>{i.amount}</td>
                       <td className={`${td} whitespace-nowrap`}>{i.due}</td>
@@ -177,22 +193,47 @@ export function ReminderList({ items, openId }: { items: ReminderItem[]; openId:
                       <td className={`${td} text-right whitespace-nowrap`}>
                         {i.status === "to_send" ? (
                           <button
-                            onClick={() => setOpen(isOpen ? null : i.invoice_id)}
-                            aria-expanded={isOpen}
-                            className={`${btn} ${isOpen ? "border border-rule bg-surface" : "bg-ink text-surface"}`}
+                            onClick={(ev) => {
+                              ev.stopPropagation();
+                              setCompose(i.invoice_id);
+                              setOpen(i.invoice_id);
+                              requestAnimationFrame(() => document.getElementById(`b-${i.invoice_id}`)?.focus());
+                            }}
+                            className={`${btn} bg-ink text-surface`}
                           >
-                            {isOpen ? "Close" : "Email"}
+                            Email
                           </button>
                         ) : (
-                          <button onClick={() => mark(i, "undo")} disabled={busy !== null} className={`${btn} border border-rule bg-surface`}>
+                          <button
+                            onClick={(ev) => {
+                              ev.stopPropagation();
+                              mark(i, "undo");
+                            }}
+                            disabled={busy !== null}
+                            className={`${btn} border border-rule bg-surface`}
+                          >
                             {busy === i.invoice_id ? "Saving…" : "Undo"}
                           </button>
                         )}
                       </td>
                     </tr>
-                    {isOpen && i.status === "to_send" && (
+                    {isOpen && (
                       <tr className="border-b border-rule bg-bg">
-                        <td colSpan={8} className="px-3 pt-1 pb-4">
+                        <td colSpan={tab === "sent" ? 10 : tab === "skipped" ? 9 : 8} className="px-3 pt-1 pb-4">
+                          <div className="mb-3 rounded-md border border-rule bg-surface">
+                            <p className="border-b border-rule px-3 py-2">
+                              <span className="font-semibold">Why a reminder is due </span>
+                              {i.why}
+                            </p>
+                            <dl className="grid grid-cols-2 overflow-hidden sm:grid-cols-3 xl:grid-cols-6">
+                              {i.account.map((a) => (
+                                <div key={a.label} className="-mt-px -ml-px border-t border-l border-rule px-3 py-1.5">
+                                  <dt className="text-[12px] text-muted">{a.label}</dt>
+                                  <dd className="break-words">{a.value}</dd>
+                                </div>
+                              ))}
+                            </dl>
+                          </div>
                           <div className="grid gap-4 xl:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]">
                             <div className="rounded-md border border-rule bg-surface p-4">
                               <div className="grid grid-cols-[4.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2">
@@ -207,6 +248,7 @@ export function ReminderList({ items, openId }: { items: ReminderItem[]; openId:
                                 <input
                                   id={`s-${i.invoice_id}`}
                                   value={e.subject}
+                                  readOnly={i.status !== "to_send"}
                                   onChange={(ev) => patch(i, { subject: ev.target.value })}
                                   className="h-8 w-full rounded-md border border-rule bg-surface px-2"
                                 />
@@ -216,12 +258,19 @@ export function ReminderList({ items, openId }: { items: ReminderItem[]; openId:
                                 <textarea
                                   id={`b-${i.invoice_id}`}
                                   value={e.body}
+                                  readOnly={i.status !== "to_send"}
+                                  autoFocus={compose === i.invoice_id}
                                   onChange={(ev) => patch(i, { body: ev.target.value })}
                                   rows={Math.min(26, Math.max(16, e.body.split("\n").length + 5))}
                                   className="w-full rounded-md border border-rule bg-surface px-2 py-1.5 leading-relaxed"
                                 />
                               </div>
-                              <div className="mt-3 flex flex-wrap items-center gap-2 pl-[5.25rem]">
+                              {i.status !== "to_send" && (
+                                <p className="mt-3 pl-[5.25rem] text-muted">
+                                  {i.status === "sent" ? `Marked sent ${i.doneAt}. This is the wording that went.` : `Marked not to send ${i.doneAt}.`}
+                                </p>
+                              )}
+                              <div className={`mt-3 flex flex-wrap items-center gap-2 pl-[5.25rem] ${i.status !== "to_send" ? "hidden" : ""}`}>
                                 <button
                                   onClick={() => openInMail(i, Boolean(toneCurrent && !toneCurrent.ok))}
                                   disabled={busy !== null || !i.to_email}
@@ -254,7 +303,7 @@ export function ReminderList({ items, openId }: { items: ReminderItem[]; openId:
                                   </button>
                                 )}
                               </div>
-                              <p className="mt-2 pl-[5.25rem] text-[12px] text-muted">
+                              <p className={`mt-2 pl-[5.25rem] text-[12px] text-muted ${i.status !== "to_send" ? "hidden" : ""}`}>
                                 Opens your mail program with this wording. You send it from there, then mark it sent here.
                               </p>
                             </div>
@@ -321,15 +370,6 @@ export function ReminderList({ items, openId }: { items: ReminderItem[]; openId:
                                   </tbody>
                                 </table>
                               </div>
-
-                              <dl className="grid grid-cols-2 overflow-hidden rounded-md border border-rule bg-surface sm:grid-cols-3">
-                                {i.account.map((a) => (
-                                  <div key={a.label} className="-mt-px -ml-px border-t border-l border-rule px-3 py-1.5">
-                                    <dt className="text-[12px] text-muted">{a.label}</dt>
-                                    <dd className="break-words">{a.value}</dd>
-                                  </div>
-                                ))}
-                              </dl>
 
                               <div className="rounded-md border border-rule bg-surface">
                                 <h3 className="border-b border-rule px-3 py-2 font-semibold">
