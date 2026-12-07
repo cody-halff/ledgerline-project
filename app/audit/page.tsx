@@ -47,7 +47,9 @@ function describe(detail: Record<string, unknown>): string {
       const label = k.replace(/_/g, " ");
       if (Array.isArray(v)) return `${label}: ${v.length <= 3 && v.every((x) => typeof x !== "object") ? v.join(", ") : `${v.length} items`}`;
       if (typeof v === "object") return `${label}: ${JSON.stringify(v).slice(0, 80)}`;
-      return `${label}: ${String(v).slice(0, 120)}`;
+      // The test inbox is a real person's address and this page is public, so it is shown shortened.
+      const text = k === "delivered_to" ? String(v).replace(/^(.).*(@.*)$/, "$1…$2") : String(v);
+      return `${label}: ${text.slice(0, 120)}`;
     })
     .join("; ")
     .slice(0, 320);
