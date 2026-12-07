@@ -26,7 +26,7 @@ function HintButton({
 
 export function Actions({ hasData }: { hasData: boolean }) {
   const router = useRouter();
-  const [busy, setBusy] = useState<null | "run" | "seed">(null);
+  const [busy, setBusy] = useState<null | "run" | "seed" | "over">(null);
   const [message, setMessage] = useState<string | null>(null);
 
   /** Reads any tickets the AI Reader has not seen, then sorts. Repeats while tickets are left to read. */
@@ -47,20 +47,21 @@ export function Actions({ hasData }: { hasData: boolean }) {
     return total ? `AI Reader read ${total} tickets. Sorted.` : "No new tickets. Sorted.";
   }
 
-  async function run(kind: "run" | "seed") {
+  async function run(kind: "run" | "seed" | "over") {
     setBusy(kind);
-    setMessage(kind === "seed" ? "Loading the data room…" : null);
+    setMessage(kind === "seed" ? "Loading the data room…" : kind === "over" ? "Putting everything back to the start…" : null);
     try {
-      if (kind === "seed") {
-        const res = await fetch("/api/seed", { method: "POST" });
+      if (kind !== "run") {
+        const res = await fetch("/api/seed", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ keep_reads: kind === "over" }) });
         const body = await res.json();
         if (!body.ok) throw new Error(body.error ?? "The request failed.");
-        setMessage("Loaded. AI Reader is reading the tickets…");
+        if (kind === "seed") setMessage("Loaded. AI Reader is reading the tickets…");
       }
-      setMessage(await refreshUntilDone());
+      const done = await refreshUntilDone();
+      setMessage(kind === "over" ? "Back to the start. Nothing was re-read." : done);
       router.refresh();
     } catch (e) {
-      setMessage(`${kind === "run" ? "The refresh" : "The reload"} did not finish: ${e instanceof Error ? e.message : e}`);
+      setMessage(`${kind === "run" ? "The refresh" : kind === "over" ? "Starting over" : "The reload"} did not finish: ${e instanceof Error ? e.message : e}`);
     } finally {
       setBusy(null);
     }
@@ -84,11 +85,21 @@ export function Actions({ hasData }: { hasData: boolean }) {
           {busy === "run" ? "Refreshing…" : "Refresh"}
         </HintButton>
       )}
+      {hasData && (
+        <HintButton
+          onClick={() => run("over")}
+          disabled={busy !== null}
+          className={`${base} border border-rule bg-surface`}
+          hint="For the demo. Puts back every decision, send, applied receipt, time entry and setting, and clears the audit trail. Keeps what the AI Reader has already read, so every figure comes back the same. A few seconds, no cost."
+        >
+          {busy === "over" ? "Starting over…" : "Start over"}
+        </HintButton>
+      )}
       <HintButton
         onClick={() => run("seed")}
         disabled={busy !== null}
         className={`${base} ${hasData ? "border border-rule bg-surface" : "bg-ink text-surface"}`}
-        hint="For the demo only. Wipes everything, including checks people have made, loads the data room files again and has the AI Reader read every ticket from the start. About two minutes and under $1."
+        hint="For the demo only. Wipes everything, including checks people have made, loads the data room files again and has the AI Reader read every ticket from the start, twice. About five minutes and under $2. A ticket or two can come out differently, so use Start over to keep the figures."
       >
         {busy === "seed" ? "Reloading…" : hasData ? "Reload data room" : "Load the data room"}
       </HintButton>

@@ -34,6 +34,8 @@ const WHAT: Record<string, string> = {
   payment_undone: "Receipt decision undone",
   file_uploaded: "File loaded",
   weekly_note_sent: "Weekly note sent",
+  started_over: "Started over, AI reads kept",
+  data_room_reloaded: "Data room reloaded",
   card_wording_approved: "Failed-card wording approved",
   card_wording_edited: "Failed-card wording edited",
   card_wording_reset: "Failed-card wording put back to the draft",

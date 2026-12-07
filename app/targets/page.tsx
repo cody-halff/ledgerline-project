@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { HoursChart } from "@/components/HoursChart";
 import { Shell } from "@/components/Shell";
 import { Tile } from "@/components/Tile";
 import { WeeklyNote } from "@/components/WeeklyNote";
@@ -98,7 +99,10 @@ export default async function TargetsPage() {
             Today&apos;s figures are the COO&apos;s own breakdown. The tool&apos;s figures are volumes from the last 12 months of the ledger multiplied by minutes per item, which are
             estimates until a first week is logged.
           </p>
-          <div className="mt-2 overflow-x-auto rounded-lg border border-rule bg-surface">
+          <div className="mt-2">
+            <HoursChart rows={t.hours.rows} today={t.hours.today} review={t.hours.review} steady={t.hours.steady} estimated={!t.hours.logged} />
+          </div>
+          <div className="mt-3 overflow-x-auto rounded-lg border border-rule bg-surface">
             <table className="w-full">
               <thead>
                 <tr className="border-b border-rule">
