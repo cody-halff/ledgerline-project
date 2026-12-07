@@ -80,10 +80,14 @@ export function CardNoticePanel({
       </p>
       <div className="grid gap-4 px-3 py-3 xl:grid-cols-2">
         {wording.map((w) => (
-          <fieldset key={w.stage} className="rounded-md border border-rule bg-bg p-3">
-            <legend className="px-1 font-semibold">
-              {w.name} <span className="font-normal text-muted">{w.when}</span>
-            </legend>
+          <div key={w.stage} role="group" aria-labelledby={`wording-${w.stage}`} className="min-w-0 overflow-hidden rounded-md border border-rule bg-bg">
+            <div className="border-b border-rule bg-surface px-3 py-2">
+              <h3 id={`wording-${w.stage}`} className="font-semibold">
+                {w.name}
+              </h3>
+              <p className="text-[12px] text-muted">{w.when}</p>
+            </div>
+            <div className="p-3">
             <label className="block">
               <span className="text-[12px] font-medium text-muted">Subject</span>
               <input
@@ -102,7 +106,8 @@ export function CardNoticePanel({
               />
             </label>
             <p className="mt-1 text-[12px] text-muted">{w.edited ? "Edited by the VP Finance." : "The tool's draft, not yet edited."}</p>
-          </fieldset>
+            </div>
+          </div>
         ))}
       </div>
       {cautions.length > 0 && (
