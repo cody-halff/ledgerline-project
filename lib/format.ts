@@ -11,7 +11,7 @@ export function shortDate(iso: string | null | undefined): string {
 }
 
 export function dayCount(dpd: number): string {
-  if (dpd > 0) return `${dpd} days late`;
+  if (dpd > 0) return `${dpd} ${dpd === 1 ? "day" : "days"} late`;
   if (dpd === 0) return "Due today";
-  return `Due in ${-dpd} days`;
+  return `Due in ${-dpd} ${dpd === -1 ? "day" : "days"}`;
 }

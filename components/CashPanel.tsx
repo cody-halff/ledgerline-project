@@ -21,9 +21,10 @@ const th = "px-3 py-2 text-left text-[12px] font-medium text-muted whitespace-no
 const td = "px-3 py-2 align-top";
 const btn = "h-7 rounded-md px-2.5 text-[12px] font-medium disabled:opacity-50";
 
-export function CashPanel({ receipts }: { receipts: Receipt[] }) {
+export function CashPanel({ receipts, customers }: { receipts: Receipt[]; customers: { id: string; name: string }[] }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
 
   async function act(payload: Record<string, unknown>) {
@@ -119,6 +120,36 @@ export function CashPanel({ receipts }: { receipts: Receipt[] }) {
                       ))}
                     </ul>
                     {r.candidates.length > 1 && <p className="mt-1.5 text-[12px] text-hold">Fits more than one invoice. Pick one; the others are released.</p>}
+                    {r.candidates.length === 0 && (
+                      <div className="space-y-1.5">
+                        <p className="text-[12px] font-medium text-hold">Nothing sends on its own until this receipt is placed or ruled out.</p>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <label className="sr-only" htmlFor={`who-${r.payment_id}`}>
+                            Customer this receipt came from
+                          </label>
+                          <select
+                            id={`who-${r.payment_id}`}
+                            value={chosen[r.payment_id] ?? ""}
+                            onChange={(e) => setChosen((c) => ({ ...c, [r.payment_id]: e.target.value }))}
+                            className="h-7 max-w-[16rem] rounded-md border border-rule bg-surface px-2 text-[12px]"
+                          >
+                            <option value="">Who paid?</option>
+                            {customers.map((c) => (
+                              <option key={c.id} value={c.id}>
+                                {c.name}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            onClick={() => act({ action: "place", payment_id: r.payment_id, customer_id: chosen[r.payment_id] })}
+                            disabled={busy !== null || !chosen[r.payment_id]}
+                            className={`${btn} bg-ink text-surface`}
+                          >
+                            Hold their invoices
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </td>
                   <td className={`${td} text-right whitespace-nowrap`}>
                     <button onClick={() => act({ action: "rule_out", payment_id: r.payment_id })} disabled={busy !== null} className={`${btn} border border-rule bg-surface`}>

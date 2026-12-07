@@ -14,6 +14,8 @@ export type ReviewItem = {
     kind: "dispute" | "hold";
     action: string;
     why: string;
+    /** Set when the two reads of this ticket reached different verdicts. */
+    disagreement: string | null;
     claim: string | null;
     quote: string | null;
     quoteSource: string;
@@ -38,7 +40,7 @@ export type ReviewItem = {
 };
 
 const TABS: { key: ReviewItem["state"]; label: string; empty: string }[] = [
-  { key: "to_check", label: "To check", empty: "Nothing to check. New reads above the review value appear here." },
+  { key: "to_check", label: "To check", empty: "Nothing to check. Holds above the review value, and any ticket the reader read two ways, appear here." },
   { key: "confirmed", label: "Confirmed", empty: "No reads confirmed yet." },
   { key: "overruled", label: "Overruled", empty: "No reads overruled yet. Overruled reads are shown to the reader as examples." },
   { key: "below", label: "Below review value", empty: "Every hold is above the review value." },
@@ -173,6 +175,12 @@ export function ReviewList({ items, threshold }: { items: ReviewItem[]; threshol
                     <dl className="mt-3 grid grid-cols-[7.5rem_minmax(0,1fr)] gap-x-3 gap-y-2">
                       <dt className="text-muted">Why</dt>
                       <dd>{i.suggestion.why}</dd>
+                      {i.suggestion.disagreement && (
+                        <>
+                          <dt className="font-semibold text-hold">Two answers</dt>
+                          <dd>{i.suggestion.disagreement}</dd>
+                        </>
+                      )}
                       {i.suggestion.claim && (
                         <>
                           <dt className="text-muted">Customer&apos;s claim</dt>

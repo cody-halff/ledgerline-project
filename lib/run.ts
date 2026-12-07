@@ -109,10 +109,17 @@ export async function executeRun() {
     supa.from("payments").select("*").is("invoice_id", null).order("payment_id").range(from, to),
   );
   // A receipt a person has said is not for these invoices no longer holds anything.
-  const { data: ruledOut, error: roErr } = await supa.from("payment_matches").select("payment_id").eq("status", "rejected");
+  const { data: decided, error: roErr } = await supa.from("payment_matches").select("payment_id,status,placed_customer_id").in("status", ["rejected", "placed"]);
   if (roErr) throw new Error(roErr.message);
-  const ruledOutIds = new Set((ruledOut ?? []).map((r) => r.payment_id as string));
-  const unappliedPayments = (payRaw.map((r) => ({ ...r, amount: Number(r.amount) })) as Payment[]).filter((p) => !ruledOutIds.has(p.payment_id));
+  const ruledOutIds = new Set((decided ?? []).filter((r) => r.status === "rejected").map((r) => r.payment_id as string));
+  // A receipt a person has placed with a customer is matched as if the bank line carried that customer's name.
+  const nameById = new Map(customers.map((c) => [c.customer_id, c.name]));
+  const placedName = new Map(
+    (decided ?? []).filter((r) => r.status === "placed" && nameById.has(String(r.placed_customer_id))).map((r) => [r.payment_id as string, nameById.get(String(r.placed_customer_id)) as string]),
+  );
+  const unappliedPayments = (payRaw.map((r) => ({ ...r, amount: Number(r.amount) })) as Payment[])
+    .filter((p) => !ruledOutIds.has(p.payment_id))
+    .map((p) => (placedName.has(p.payment_id) ? { ...p, payer_name: placedName.get(p.payment_id) ?? p.payer_name } : p));
 
   const { data: lastPay } = await supa
     .from("payments")
@@ -176,8 +183,20 @@ export async function executeRun() {
   const ticketReads = [...ruleReads, ...[...aiById.values()].filter((r) => ticketIds.has(r.ticket_id))];
 
   // Where the AI read and the keyword rules disagree, keep the ticket ids so people can inspect them.
+  // The reader also reads tickets the keyword rules flag for customers with nothing open, so the
+  // comparison covers the tickets most likely to fool a keyword.
+  const outsideIds = stored.filter((r) => !ticketIds.has(r.ticket_id)).map((r) => r.ticket_id);
+  const outside: Ticket[] = [];
+  for (let i = 0; i < outsideIds.length; i += 150) {
+    const { data, error } = await supa
+      .from("tickets")
+      .select("ticket_id,created_at,customer_id,subject,body,category,priority,assignee,status")
+      .in("ticket_id", outsideIds.slice(i, i + 150));
+    if (error) throw new Error(error.message);
+    outside.push(...((data ?? []) as Ticket[]));
+  }
   const comparison = { both: [] as string[], aiOnly: [] as string[], ruleOnly: [] as string[] };
-  for (const t of tickets) {
+  for (const t of [...tickets, ...outside]) {
     const ai = aiById.get(t.ticket_id);
     if (!ai) continue;
     const rule = readTicketByRule(t);
@@ -216,8 +235,10 @@ export async function executeRun() {
     }
   }
   // A hold a person added in the spot check is already a person's decision, so it is not queued for review.
+  // A ticket the reader read two ways is checked whatever the amount.
+  const disagreedIds = new Set(stored.filter((r) => r.agrees === false).map((r) => r.ticket_id));
   const needsReview = (tid: string) =>
-    (heldByTicket.get(tid) ?? 0) >= settings.review_threshold && !verdictByTicket.has(tid) && !missedNote.has(tid);
+    ((heldByTicket.get(tid) ?? 0) >= settings.review_threshold || disagreedIds.has(tid)) && !verdictByTicket.has(tid) && !missedNote.has(tid);
   const review = {
     threshold: settings.review_threshold,
     toReview: 0,
@@ -226,6 +247,9 @@ export async function executeRun() {
     rejected: 0,
     passAgreed: (passRows ?? []).filter((p) => p.verdict === "agree").length,
     passMissed: missedNote.size,
+    readTwice: stored.filter((r) => r.agrees !== null && r.agrees !== undefined).length,
+    disagreed: disagreedIds.size,
+    disagreedHolding: [...disagreedIds].filter((tid) => heldByTicket.has(tid)).length,
   };
   for (const [tid, amount] of heldByTicket) {
     if (needsReview(tid)) {
@@ -307,6 +331,11 @@ export async function executeRun() {
     history,
     unappliedPayments: unappliedPayments.length,
     unappliedAmount: unappliedPayments.reduce((a, p) => a + p.amount, 0),
+    // Receipts the tool cannot place with any customer or invoice. While one is outstanding nothing sends on its own.
+    unplaced: (() => {
+      const ids = out.matches.filter((m) => m.how === "none").map((m) => m.payment_id);
+      return { count: ids.length, amount: unappliedPayments.filter((p) => ids.includes(p.payment_id)).reduce((a, p) => a + p.amount, 0), ids };
+    })(),
     topAccounts: out.topAccountIds.length,
     topAccountThreshold: out.topAccountThreshold,
     ticketsRead: tickets.length,

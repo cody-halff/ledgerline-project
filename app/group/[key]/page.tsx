@@ -122,7 +122,8 @@ async function loadReceipts(states: InvoiceState[]): Promise<Receipt[]> {
     "name+amount": "Payer and amount",
     "name only": "Payer only, amount differs",
     "amount only": "Amount only, payer not recognised",
-    none: "No match",
+    none: "No match: the tool cannot tell who paid",
+    person: "Placed with a customer by a person",
   };
   return (matches ?? [])
     .flatMap((m): Receipt[] => {
@@ -192,7 +193,12 @@ export default async function GroupPage(props: { params: Promise<{ key: string }
       </dl>
       {key === "cash_to_apply" && (
         <div className="mt-4">
-          <CashPanel receipts={await loadReceipts(states)} />
+          <CashPanel
+            receipts={await loadReceipts(states)}
+            customers={[...new Map(states.map((st) => [st.customer_id, String((st.detail as D).customer_name ?? st.customer_id)])).entries()]
+              .map(([id, name]) => ({ id, name }))
+              .sort((a, b) => a.name.localeCompare(b.name))}
+          />
         </div>
       )}
       <div className="mt-4">

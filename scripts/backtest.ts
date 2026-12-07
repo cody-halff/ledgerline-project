@@ -101,6 +101,9 @@ function evaluate(label: string, payments: { payment: Payment; truth: string; no
     "WRONG invoice proposed": 0,
     "MISSED: right invoice not held": 0,
   };
+  // A missed receipt the tool could place nowhere now stops automatic sending until a person places it.
+  let missedUnplaced = 0;
+  let missedElsewhere = 0;
   let extraHeld = 0;
   let maxExtra = 0;
   const failures: string[] = [];
@@ -121,6 +124,10 @@ function evaluate(label: string, payments: { payment: Payment; truth: string; no
     else if (held) outcome = "right invoice among several, held for a person";
     else outcome = "MISSED: right invoice not held";
     counts[outcome] += 1;
+    if (outcome.startsWith("MISSED")) {
+      if (m.how === "none") missedUnplaced += 1;
+      else missedElsewhere += 1;
+    }
     const extra = m.candidates.filter((c) => c !== truth).length;
     extraHeld += extra;
     maxExtra = Math.max(maxExtra, extra);
@@ -141,6 +148,7 @@ function evaluate(label: string, payments: { payment: Payment; truth: string; no
   const n = payments.length;
   console.log(`\n=== ${label} (${n} receipts) ===`);
   for (const [k, v] of Object.entries(counts)) console.log(`${String(v).padStart(5)}  ${((v / n) * 100).toFixed(1).padStart(5)}%  ${k}`);
+  console.log(`of the missed: ${missedUnplaced} the tool could place nowhere (these stop automatic sending until a person places them), ${missedElsewhere} it held against other invoices only`);
   console.log(`other invoices held alongside the right one: ${extraHeld} in total, ${(extraHeld / n).toFixed(2)} per receipt, most on one receipt ${maxExtra}`);
   if (Object.keys(byNoise).length) {
     console.log("failures by kind of damage:");

@@ -108,8 +108,13 @@ export default async function ReviewPage() {
       const heldAmount = held.reduce((a, v) => a + v.amount, 0);
       // An overruled read no longer holds anything, so show what the reader said at the time.
       const read = review?.verdict === "rejected" ? review.read_snapshot : reads.get(tid);
+      // The reader reads each ticket twice. Two different answers always go to a person.
+      const twoAnswers = read?.agrees === false;
+      const disagreement = twoAnswers
+        ? `The reader read this ticket twice and got two answers: "${read?.second?.first ?? ""}" and "${read?.second?.second ?? ""}". The invoice is held on the more cautious of the two until you decide.`
+        : null;
       const state: ReviewItem["state"] =
-        review?.verdict === "rejected" ? "overruled" : review?.verdict === "confirmed" ? "confirmed" : heldAmount >= threshold ? "to_check" : "below";
+        review?.verdict === "rejected" ? "overruled" : review?.verdict === "confirmed" ? "confirmed" : heldAmount >= threshold || twoAnswers ? "to_check" : "below";
       const customer = customers.get(String(t?.customer_id));
       const first = held[0]?.state;
       const fd = (first?.detail ?? {}) as D;
@@ -142,6 +147,7 @@ export default async function ReviewPage() {
           kind,
           action,
           why,
+          disagreement,
           claim: read?.claim_summary ?? null,
           quote: read?.trigger_sentence ?? null,
           quoteSource: `${tid}, ${day(t?.created_at)}`,

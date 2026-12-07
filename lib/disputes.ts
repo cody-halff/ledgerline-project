@@ -116,6 +116,37 @@ export function workOut(read: BriefRead, a: Arithmetic, amount: number, ticketTe
   };
 }
 
+export type Recurrence = { everyMonths: number; inTerm: number; termCredit: number; issued: number; issuedCredit: number; paid: number } | null;
+
+/**
+ * A credit worked out on one invoice understates the claim when the customer is billed more often than
+ * once a term: the same error is on every invoice. Counts the invoices in the contract term and those
+ * already issued for the same amount.
+ */
+export function recurrence(
+  brief: Pick<Brief, "credit" | "arithmetic">,
+  invoice: { invoice_id: string; amount: number },
+  customerInvoices: { invoice_id: string; issue_date: string; amount: number; status: string }[],
+): Recurrence {
+  const a = brief.arithmetic;
+  if (!a || brief.credit === null || brief.credit === undefined || brief.credit <= 0) return null;
+  const [start, end] = a.term.split(" to ");
+  if (!start || !end) return null;
+  const termMonths = Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86_400_000 / 30.44);
+  const inTerm = Math.round(termMonths / a.months);
+  if (!(inTerm > 1)) return null;
+  const same = customerInvoices.filter((i) => i.amount === invoice.amount && i.issue_date >= start && i.issue_date <= end);
+  const issued = Math.max(same.length, 1);
+  return {
+    everyMonths: a.months,
+    inTerm,
+    termCredit: round(brief.credit * inTerm),
+    issued,
+    issuedCredit: round(brief.credit * issued),
+    paid: same.filter((i) => i.status === "paid").length,
+  };
+}
+
 export async function getDisputeRows(): Promise<DisputeRow[]> {
   const { data, error } = await db().from("disputes").select("*");
   if (error) throw new Error(error.message);
@@ -185,7 +216,12 @@ export async function prepareBriefs(states: InvoiceState[], limit = 20) {
         ? `Contract in force (${a.term}, ${a.change}): plan ${a.plan}, ${a.seats} seats at $${a.price} per seat per month, platform fee $${a.platformFee} for this period. Contract arithmetic for this invoice: $${a.expected}. ${a.matches ? "The invoice total equals this." : `The invoice total differs by $${round(amount - a.expected)}.`}`
         : "No contract record found for this customer.",
       "Line items, taxes and one-off fees on the invoice: not held in finance's records.",
-    ].join("\n");
+      d.carried_from
+        ? `The tickets dispute invoice ${d.carried_from}, not this one. This is a later invoice from the same customer for exactly the same amount, held because the same charge is in question. Describe the claim as it applies to this invoice.`
+        : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
     const { read, usage: u } = await readForBrief({ tickets: ticketText, facts });
     usage.input_tokens += u.input_tokens;
     usage.output_tokens += u.output_tokens;

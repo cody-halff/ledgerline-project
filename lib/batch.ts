@@ -18,6 +18,12 @@ export async function sendAutomaticBatch(options: { respectWait: boolean; actor:
   if (!emailStatus(settings.email_mode).ready) throw new Error("No email service is connected, so nothing sends on its own.");
   if (run.feed_date === null || run.feed_date < run.as_of) throw new Error("Held: the bank file is not up to date, so nothing sends on its own.");
   if (run.summary.reader?.stale) throw new Error("Held: some tickets are waiting to be re-read. Refresh first.");
+  const unplaced = run.summary.unplaced?.count ?? 0;
+  if (unplaced > 0) {
+    throw new Error(
+      `Held: ${unplaced} receipt${unplaced === 1 ? " has" : "s have"} arrived that the tool cannot place with any customer. Someone has paid, so nothing sends on its own until a person applies or rules out each one.`,
+    );
+  }
   if (!settings.reminder_history_through) {
     throw new Error("Held: no record of reminders sent before the tool has been loaded, so nothing sends on its own.");
   }

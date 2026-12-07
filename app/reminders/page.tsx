@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { DunningPanel, type DunningStage } from "@/components/DunningPanel";
 import { ReminderList, type ReminderItem } from "@/components/ReminderList";
 import { emailStatus } from "@/lib/email";
@@ -172,15 +173,18 @@ export default async function RemindersPage(props: { searchParams: Promise<{ inv
   });
   const queued = items.filter((i) => i.auto && i.status === "to_send").length;
   const feedFresh = run.feed_date !== null && run.feed_date >= run.as_of;
+  const unplaced = run.summary.unplaced?.count ?? 0;
   const blocked = !email.ready
     ? "Connect an email service first."
     : !feedFresh
       ? "Held: the bank file is not up to date."
       : run.summary.reader?.stale
         ? "Held: tickets are waiting to be re-read. Refresh first."
-        : !historyLoaded
-          ? "Held: no record of reminders sent before the tool has been loaded. Add the tracker file under Source data."
-          : null;
+        : unplaced > 0
+          ? `Held: ${unplaced} receipt${unplaced === 1 ? "" : "s"} cannot be placed with any customer. Apply or rule out each one under Receipts to apply.`
+          : !historyLoaded
+            ? "Held: no record of reminders sent before the tool has been loaded. Add the tracker file under Source data."
+            : null;
 
   return (
     <Shell run={run} current="reminders">
@@ -188,6 +192,18 @@ export default async function RemindersPage(props: { searchParams: Promise<{ inv
       <p className="text-[13px] text-muted">
         Each draft is Ledgerline&apos;s own template, filled in. Edit it here, then send it from the tool or from your own mail.
       </p>
+      {unplaced > 0 && (
+        <p role="alert" className="mt-4 rounded-md border border-hold/50 bg-hold/10 px-4 py-3 text-[13px]">
+          <span className="font-semibold">
+            {unplaced} receipt{unplaced === 1 ? "" : "s"} ({usd(run.summary.unplaced?.amount ?? 0)}) cannot be placed with any customer.
+          </span>{" "}
+          Someone on this list may already have paid. Place {unplaced === 1 ? "it" : "them"} under{" "}
+          <Link href="/group/cash_to_apply" className="text-accent hover:underline">
+            Receipts to apply
+          </Link>{" "}
+          before sending. Nothing sends on its own until then.
+        </p>
+      )}
       <section aria-label="Key figures" className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Tile label="To send" value={String(toSend.length)} note={`${usd(toSendAmount)} across these invoices`} />
         <Tile label="Sent" value={String(sent.length)} note={`${sent.filter((r) => r.automatic).length} automatic, ${rows.filter((r) => r.status === "skipped").length} not sent${

@@ -69,6 +69,10 @@ export type TicketRead = {
   trigger_sentence: string | null;
   source: "rule" | "ai";
   model?: string | null;
+  /** The AI Reader reads every ticket twice. False when the two reads reached different verdicts. */
+  agrees?: boolean | null;
+  /** What each of the two reads concluded, in a few words. */
+  second?: { first: string; second: string } | null;
 };
 
 export type Group =

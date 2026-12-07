@@ -207,6 +207,12 @@ export default async function OverviewPage() {
               />
               <Fact term="Receipts not applied" value={`${s.unappliedPayments} (${usd(s.unappliedAmount)})`} note={`Holding ${g.cash_to_apply.count} invoices`} />
               <Fact
+                term="Receipts the tool cannot place"
+                value={String(s.unplaced?.count ?? 0)}
+                note={s.unplaced?.count ? "Automatic sending stopped until a person places them" : "Any would stop automatic sending"}
+                warn={Boolean(s.unplaced?.count)}
+              />
+              <Fact
                 term="Collections Desk AI Reader"
                 value={`${s.aiReads - (s.reader?.stale ?? 0)} of ${s.ticketsRead} tickets`}
                 note={
@@ -222,7 +228,14 @@ export default async function OverviewPage() {
                 <Fact
                   term="Reader against keyword rules"
                   value={`${s.readComparison.aiOnly.length} added, ${s.readComparison.ruleOnly.length} rejected`}
-                  note={`${s.readComparison.both.length} agreed`}
+                  note={`${s.readComparison.both.length} agreed${s.readComparison.ruleOnly.length ? `. Rejected: ${s.readComparison.ruleOnly.slice(0, 4).join(", ")}` : ""}`}
+                />
+              )}
+              {s.review?.readTwice !== undefined && s.review.readTwice > 0 && (
+                <Fact
+                  term="Tickets read twice, answers differed"
+                  value={`${s.review.disagreed ?? 0} of ${s.review.readTwice}`}
+                  note={`${s.review.disagreedHolding ?? 0} holding an invoice, sent to AI Reader checks`}
                 />
               )}
               {reader && reader.reread > 0 && (

@@ -103,6 +103,19 @@ export function runEngine(input: EngineInput): EngineOutput {
     }
   }
 
+  // A dispute over a recurring charge does not stop at one invoice. If the customer is disputing an
+  // invoice and a later one of theirs is for exactly the same amount, the same charge is in question.
+  const carried = new Map<string, { from: string; reads: TicketRead[] }>();
+  for (const [disputedId, reads] of disputeByInvoice) {
+    const disputed = openById.get(disputedId);
+    if (!disputed) continue;
+    for (const later of openInvoices) {
+      if (later.customer_id === disputed.customer_id && later.invoice_id !== disputedId && later.amount === disputed.amount && later.issue_date > disputed.issue_date) {
+        carried.set(later.invoice_id, { from: disputedId, reads });
+      }
+    }
+  }
+
   // --- Billing contacts ------------------------------------------------------
   const contactsByCustomer = new Map<string, Contact[]>();
   for (const c of contacts) {
@@ -236,7 +249,8 @@ export function runEngine(input: EngineInput): EngineOutput {
       const dt = ticketById.get(d.ticket_id);
       return dt ? dt.created_at.slice(0, 10) >= addDays(inv.issue_date, -30) : false;
     });
-    const disputes = named.length ? named : unnamed;
+    const carriedOver = named.length || unnamed.length ? undefined : carried.get(inv.invoice_id);
+    const disputes = named.length ? named : unnamed.length ? unnamed : (carriedOver?.reads ?? []);
     if (disputes.length > 0) {
       const first = disputes[0];
       const t = ticketById.get(first.ticket_id);
@@ -247,7 +261,11 @@ export function runEngine(input: EngineInput): EngineOutput {
         rule_id: "dispute_check",
         reason:
           `Ticket ${first.ticket_id} (${t?.created_at.slice(0, 10)}, marked ${t?.status}): ${claim}.` +
-          (named.length ? "" : " The ticket does not name an invoice, so this one is held until the account manager confirms.") +
+          (named.length
+            ? ""
+            : carriedOver
+              ? ` The ticket disputes ${carriedOver.from}. This is a later invoice for the same amount, so the same charge is in question and it is held too.`
+              : " The ticket does not name an invoice, so this one is held until the account manager confirms.") +
           (first.withholding ? " Customer says they will not pay until it is fixed." : ""),
         owner: am,
         route:
@@ -263,6 +281,7 @@ export function runEngine(input: EngineInput): EngineOutput {
           claim_type: first.claim_type,
           withholding: first.withholding,
           invoice_named: named.length > 0,
+          carried_from: carriedOver?.from ?? null,
           quote: first.trigger_sentence,
         },
       };

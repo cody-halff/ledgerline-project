@@ -2,7 +2,7 @@ import { DisputeList, type DisputeItem } from "@/components/DisputeList";
 import { Shell } from "@/components/Shell";
 import { TimeLog } from "@/components/TimeLog";
 import { db } from "@/lib/db";
-import { clockDeadline, getDisputeRows, isPast, type Brief } from "@/lib/disputes";
+import { clockDeadline, getDisputeRows, isPast, recurrence, type Brief } from "@/lib/disputes";
 import { emailStatus } from "@/lib/email";
 import { dayCount, shortDate, usd } from "@/lib/format";
 import { getLatestRun, getStates, getTicketsForCustomers } from "@/lib/read";
@@ -71,6 +71,16 @@ export default async function DisputesPage(props: { searchParams: Promise<{ invo
     if (error) throw new Error(error.message);
     for (const r of (data ?? []) as TicketRead[]) reads.set(r.ticket_id, r);
   }
+  // Every invoice these customers have had, to see whether a disputed charge repeats.
+  const ledger = new Map<string, { invoice_id: string; issue_date: string; amount: number; status: string }[]>();
+  for (let i = 0; i < customerIds.length; i += 50) {
+    const { data, error } = await db().from("invoices").select("invoice_id,customer_id,issue_date,amount,status").in("customer_id", customerIds.slice(i, i + 50)).limit(5000);
+    if (error) throw new Error(error.message);
+    for (const r of data ?? []) {
+      const key = String(r.customer_id);
+      ledger.set(key, [...(ledger.get(key) ?? []), { invoice_id: String(r.invoice_id), issue_date: String(r.issue_date), amount: Number(r.amount), status: String(r.status) }]);
+    }
+  }
   const stamp = (v: unknown) => String(v ?? "").replace("T", " ");
   const day = (v: unknown) => shortDate(stamp(v).slice(0, 10));
   const appUrl = `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL ?? "ledgerline-project.vercel.app"}`;
@@ -131,6 +141,11 @@ export default async function DisputesPage(props: { searchParams: Promise<{ invo
             { label: "Invoice total", value: money(a.invoiced) },
           ]
         : [{ label: "Invoice total", value: money(amount) }];
+      const rec = recurrence({ credit, arithmetic: a }, { invoice_id: s.invoice_id, amount }, ledger.get(s.customer_id) ?? []);
+      const recurring = rec
+        ? `This customer is billed every ${rec.everyMonths === 1 ? "month" : `${rec.everyMonths} months`}, so the same credit would apply to each of the ${rec.inTerm} invoices in this contract term: ${money(rec.termCredit)} in all. ${rec.issued} ${rec.issued === 1 ? "has" : "have"} been issued at this amount so far (${money(rec.issuedCredit)}), ${rec.paid} of them already paid.`
+        : null;
+      const carriedFrom = (d.carried_from as string | null) ?? null;
       const quote = (d.quote as string | null) ?? null;
       const position = brief.customer_position ?? s.reason;
       const briefText = [
@@ -148,6 +163,8 @@ export default async function DisputesPage(props: { searchParams: Promise<{ invo
         ...(brief.record_conflicts ?? []).map((c) => `Does not match our records: ${c}`),
         "",
         credit !== null ? `If they are right: a credit of ${money(credit)}, corrected invoice ${money(brief.corrected ?? 0)}. ${brief.creditHow ?? ""} ${signOff}` : `If they are right: ${brief.creditHow ?? ""} ${signOff}`,
+        recurring ? `It repeats: ${recurring}` : "",
+        carriedFrom ? `The ticket names ${carriedFrom}. This invoice is held because it is a later one for the same amount.` : "",
         "",
         ...(brief.to_check?.length ? ["Check before deciding:", ...brief.to_check.map((c) => `- ${c}`), ""] : []),
         `Decide here: ${appUrl}/disputes?invoice=${s.invoice_id}`,
@@ -181,6 +198,8 @@ export default async function DisputesPage(props: { searchParams: Promise<{ invo
         creditText: credit !== null ? money(credit) : "",
         correctedText: brief.corrected !== null && brief.corrected !== undefined ? money(brief.corrected) : "",
         creditHow: brief.creditHow ?? "The brief has not been written yet. Press Refresh on the overview.",
+        recurring,
+        carriedFrom,
         signOff,
         limit: settings.credit_approval_limit,
         clock,

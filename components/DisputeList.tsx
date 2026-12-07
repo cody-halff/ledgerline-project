@@ -28,6 +28,10 @@ export type DisputeItem = {
   creditText: string;
   correctedText: string;
   creditHow: string;
+  /** Set when the customer is billed more often than once a term, so the credit repeats on other invoices. */
+  recurring: string | null;
+  /** The invoice the ticket actually names, when this one is held as a later invoice for the same amount. */
+  carriedFrom: string | null;
   signOff: string;
   limit: number;
   clock: string;
@@ -217,6 +221,12 @@ export function DisputeList({ items, openId, canSend, sendNote }: { items: Dispu
                                 <p className="px-3 py-2">
                                   {i.creditHow} <span className="text-muted">{i.signOff}</span>
                                 </p>
+                                {i.recurring && (
+                                  <p className="border-t border-rule bg-hold/10 px-3 py-2">
+                                    <span className="font-semibold">It repeats. </span>
+                                    {i.recurring}
+                                  </p>
+                                )}
                               </div>
                             </div>
                           </div>

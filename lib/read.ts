@@ -25,7 +25,8 @@ export type RunSummary = {
   history?: { month: string; overdue: number; invoices: number }[];
   disputes?: { toDecide: number; toApprove: number; toReissue: number; pastClock: number; notSent: number; corrected: number; stands: number };
   reminders?: { toSend: number; waiting?: number; sent: number; edited: number; skipped: number; beforeTool?: number };
-  review?: { threshold: number; toReview: number; toReviewAmount: number; confirmed: number; rejected: number; passAgreed?: number; passMissed?: number };
+  review?: { threshold: number; toReview: number; toReviewAmount: number; confirmed: number; rejected: number; passAgreed?: number; passMissed?: number; readTwice?: number; disagreed?: number; disagreedHolding?: number };
+  unplaced?: { count: number; amount: number; ids: string[] };
   topAccountSentUnread: number;
 };
 

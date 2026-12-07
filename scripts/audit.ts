@@ -2,7 +2,8 @@
  * Audit of the rule and calculation code against cases with known answers.
  * Run: npx tsx scripts/audit.ts   (needs no database and no API key)
  */
-import { arithmeticFor, clockDeadline, workOut, type Contract } from "../lib/disputes";
+import { arithmeticFor, clockDeadline, recurrence, workOut, type Contract } from "../lib/disputes";
+import { combine } from "../lib/reader";
 import type { BriefRead } from "../lib/ai/brief";
 import { emailStatus } from "../lib/email";
 import { loadContacts, loadCustomers, loadInvoices, loadPayments, loadTickets } from "../lib/data-files";
@@ -206,6 +207,51 @@ process.env = env;
 
 // ---------- 10. Settings
 check("settings: no default is null (the settings table refuses nulls, which broke Reload)", Object.entries(DEFAULT_SETTINGS).every(([, v]) => v !== null && v !== undefined), Object.entries(DEFAULT_SETTINGS).filter(([, v]) => v === null || v === undefined).map(([k]) => k).join(", "));
+
+// ---------- 11. A disputed charge that repeats
+{
+  const base = out.states.find((x) => x.grp === "clear_to_chase")!;
+  const later = open.find((i) => i.invoice_id === base.invoice_id)!;
+  const earlier: Invoice = { ...later, invoice_id: "INV-EARLY", issue_date: "2026-06-01", due_date: "2026-07-01", status: "overdue" };
+  const other: Invoice = { ...later, invoice_id: "INV-OTHER", amount: later.amount + 100, issue_date: "2026-10-20", due_date: "2026-11-19", status: "open" };
+  const ticket = { ticket_id: "T-REC", created_at: "2026-07-10 09:00", customer_id: later.customer_id, subject: "Discount missing", body: "INV-EARLY has no discount applied.", category: null, priority: null, assignee: null, status: "solved" } as unknown as Ticket;
+  const read: TicketRead = { ticket_id: "T-REC", is_dispute: true, withholding: false, invoice_ref: "INV-EARLY", claim_type: "discount_not_applied", claim_summary: "Discount missing", is_complaint: true, hold_flags: [], trigger_sentence: null, source: "ai" };
+  const r = runEngine({ settings: s, openInvoices: [...open, earlier, other], customers, contacts: contacts as never, unappliedPayments: unapplied, tickets: [...tickets, ticket], ticketReads: [...reads, read] });
+  const st = (id: string) => r.states.find((x) => x.invoice_id === id);
+  eq("recurring: the invoice the customer names is disputed", st("INV-EARLY")?.grp, "disputed");
+  eq("recurring: a later invoice for the same amount is held with it", [st(later.invoice_id)?.grp, st(later.invoice_id)?.detail.carried_from], ["disputed", "INV-EARLY"]);
+  eq("recurring: a later invoice for a different amount is not", st("INV-OTHER")?.grp === "disputed", false);
+  const r2 = runEngine({ settings: s, openInvoices: [...open, { ...earlier, issue_date: "2026-10-28" }], customers, contacts: contacts as never, unappliedPayments: unapplied, tickets: [...tickets, { ...ticket, created_at: "2026-10-29 09:00" } as Ticket], ticketReads: [...reads, read] });
+  eq("recurring: an earlier invoice for the same amount is not held", r2.states.find((x) => x.invoice_id === later.invoice_id)?.grp, "clear_to_chase");
+}
+{
+  const a = { plan: "Growth", seats: 12, price: 102, months: 1, seatCharge: 1224, platformFee: 0, expected: 1224, invoiced: 1224, matches: true, term: "2026-09-04 to 2027-09-03", change: "renewal" };
+  const ledger = [
+    { invoice_id: "A", issue_date: "2026-08-04", amount: 1224, status: "paid" },
+    { invoice_id: "B", issue_date: "2026-09-04", amount: 1224, status: "overdue" },
+    { invoice_id: "C", issue_date: "2026-10-04", amount: 1224, status: "open" },
+  ];
+  eq("recurring credit: 15% of a monthly invoice is counted across the 12 invoices of the term", recurrence({ credit: 183.6, arithmetic: a }, { invoice_id: "B", amount: 1224 }, ledger), { everyMonths: 1, inTerm: 12, termCredit: 2203.2, issued: 2, issuedCredit: 367.2, paid: 0 });
+  eq("recurring credit: an annual invoice does not repeat", recurrence({ credit: 500, arithmetic: { ...a, months: 12 } }, { invoice_id: "B", amount: 1224 }, ledger), null);
+  eq("recurring credit: no figure when the credit could not be worked out", recurrence({ credit: null, arithmetic: a }, { invoice_id: "B", amount: 1224 }, ledger), null);
+}
+
+// ---------- 12. Two reads of one ticket
+{
+  const one: TicketRead = { ticket_id: "T1", is_dispute: false, withholding: false, invoice_ref: null, claim_type: null, claim_summary: null, is_complaint: false, hold_flags: [], trigger_sentence: null, source: "ai" };
+  const two: TicketRead = { ...one, is_dispute: true, invoice_ref: "INV-1", hold_flags: ["chargeback"], claim_summary: "Charged twice" };
+  const same = combine(one, { ...one });
+  eq("two reads: the same answer twice is stored unchanged and marked as agreeing", [same.agrees, same.is_dispute, same.hold_flags], [true, false, []]);
+  const differ = combine(one, two);
+  eq("two reads: different answers are marked, and the hold either read found is kept", [differ.agrees, differ.is_dispute, differ.invoice_ref, differ.hold_flags], [false, true, "INV-1", ["chargeback"]]);
+  eq("two reads: both answers are recorded for the person who decides", differ.second, { first: "nothing", second: "dispute of INV-1, chargeback" });
+  eq("two reads: order does not change what is held", [combine(two, one).is_dispute, combine(two, one).hold_flags], [true, ["chargeback"]]);
+}
+{
+  const all = loadTickets() as unknown as Ticket[];
+  const flagged = all.filter((t) => { const r = readTicketByRule(t); return r !== null && (r.is_dispute || r.hold_flags.length > 0); });
+  eq("reader set: keyword rules flag 24 tickets, 6 of them from customers with nothing open", [flagged.length, flagged.filter((t) => !t.customer_id || !custIds.has(t.customer_id)).length], [24, 6]);
+}
 
 console.log(`\n${passed} passed, ${failures.length} failed`);
 if (failures.length) {
