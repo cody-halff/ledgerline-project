@@ -1,0 +1,264 @@
+import type {
+  Contact,
+  Customer,
+  Invoice,
+  InvoiceState,
+  Payment,
+  PaymentMatch,
+  Settings,
+  Stage,
+  Ticket,
+  TicketRead,
+} from "../types";
+import { addDays, daysBetween } from "./dates";
+import { matchPayment } from "./match";
+
+export type EngineInput = {
+  settings: Settings;
+  openInvoices: Invoice[];
+  customers: Customer[];
+  contacts: Contact[];
+  unappliedPayments: Payment[];
+  tickets: Ticket[];
+  ticketReads: TicketRead[];
+};
+
+export type EngineOutput = {
+  states: InvoiceState[];
+  matches: PaymentMatch[];
+  topAccountIds: string[];
+  topAccountThreshold: number;
+};
+
+function money(n: number): string {
+  return "$" + n.toLocaleString("en-US", { maximumFractionDigits: 0 });
+}
+
+export function topAccounts(customers: Customer[], count: number): { ids: Set<string>; threshold: number } {
+  const active = customers
+    .filter((c) => c.status === "active")
+    .sort((a, b) => (b.current_arr ?? 0) - (a.current_arr ?? 0));
+  if (active.length === 0) return { ids: new Set(), threshold: 0 };
+  const threshold = active[Math.min(count, active.length) - 1].current_arr ?? 0;
+  // Ties at the cut-off are included: better one account too many than one too few.
+  return {
+    ids: new Set(active.filter((c) => (c.current_arr ?? 0) >= threshold).map((c) => c.customer_id)),
+    threshold,
+  };
+}
+
+function stageFor(dpd: number, s: Settings): Stage {
+  if (dpd >= s.stage_days.final) return "45-day";
+  if (dpd >= s.stage_days.second) return "21-day";
+  if (dpd >= s.stage_days.first) return "7-day";
+  if (dpd > 0) return "grace";
+  if (dpd >= s.stage_days.courtesy) return "courtesy";
+  return null;
+}
+
+export function runEngine(input: EngineInput): EngineOutput {
+  const { settings: s, openInvoices, customers, contacts, unappliedPayments, tickets, ticketReads } = input;
+  const custById = new Map(customers.map((c) => [c.customer_id, c]));
+  const ticketById = new Map(tickets.map((t) => [t.ticket_id, t]));
+  const top = topAccounts(customers, s.top_account_count);
+
+  // --- Payments that have landed but are not applied -----------------------
+  const matches = unappliedPayments.map((p) => matchPayment(p, openInvoices, customers));
+  const payById = new Map(unappliedPayments.map((p) => [p.payment_id, p]));
+  const paidHold = new Map<string, PaymentMatch[]>();
+  for (const m of matches) {
+    for (const inv of m.candidates) {
+      paidHold.set(inv, [...(paidHold.get(inv) ?? []), m]);
+    }
+  }
+
+  // --- Ticket reads: disputes by invoice, escalations by customer ----------
+  const disputeByInvoice = new Map<string, TicketRead[]>();
+  const holdByCustomer = new Map<string, TicketRead[]>();
+  const lookbackStart = addDays(s.as_of, -s.hold_lookback_days);
+  for (const r of ticketReads) {
+    const t = ticketById.get(r.ticket_id);
+    if (!t) continue;
+    if (r.is_dispute && r.invoice_ref) {
+      disputeByInvoice.set(r.invoice_ref, [...(disputeByInvoice.get(r.invoice_ref) ?? []), r]);
+    }
+    if (r.hold_flags.length > 0 && t.customer_id && t.created_at.slice(0, 10) >= lookbackStart) {
+      holdByCustomer.set(t.customer_id, [...(holdByCustomer.get(t.customer_id) ?? []), r]);
+    }
+  }
+
+  // --- Billing contacts ------------------------------------------------------
+  const contactsByCustomer = new Map<string, Contact[]>();
+  for (const c of contacts) {
+    contactsByCustomer.set(c.customer_id, [...(contactsByCustomer.get(c.customer_id) ?? []), c]);
+  }
+
+  const states: InvoiceState[] = openInvoices.map((inv) => {
+    const cust = custById.get(inv.customer_id);
+    const dpd = daysBetween(inv.due_date, s.as_of);
+    const isOverdue = inv.status === "overdue" || inv.status === "payment_failed";
+    const isTop = top.ids.has(inv.customer_id);
+    const stage = stageFor(dpd, s);
+    const am = cust?.account_manager ?? "Unassigned";
+    const custContacts = contactsByCustomer.get(inv.customer_id) ?? [];
+    const billing = custContacts.filter((c) => c.status === "active" && /billing/i.test(c.role ?? ""));
+    const stale = custContacts.filter((c) => c.status !== "active");
+    const recipient = billing[0] ?? custContacts.find((c) => c.status === "active") ?? null;
+    const custHolds = holdByCustomer.get(inv.customer_id) ?? [];
+
+    const base = {
+      invoice_id: inv.invoice_id,
+      customer_id: inv.customer_id,
+      stage,
+      days_past_due: dpd,
+      is_overdue: isOverdue,
+      top_account: isTop,
+      escalation: custHolds.length > 0,
+    };
+    const detail: Record<string, unknown> = {
+      customer_name: cust?.name ?? inv.customer_name,
+      amount: inv.amount,
+      issue_date: inv.issue_date,
+      due_date: inv.due_date,
+      invoice_status: inv.status,
+      payment_method: inv.payment_method,
+      plan: cust?.plan ?? null,
+      arr: cust?.current_arr ?? null,
+      account_manager: am,
+      recipient: recipient
+        ? { name: `${recipient.first_name ?? ""} ${recipient.last_name ?? ""}`.trim(), email: recipient.email }
+        : null,
+      stale_contacts: stale.map((c) => ({
+        name: `${c.first_name ?? ""} ${c.last_name ?? ""}`.trim(),
+        email: c.email,
+        status: c.status,
+      })),
+    };
+
+    // 1. Money already arrived?
+    const pm = paidHold.get(inv.invoice_id);
+    if (pm && pm.length > 0) {
+      const m = pm[0];
+      const p = payById.get(m.payment_id)!;
+      const received = `${money(p.amount)} received ${p.received_date} by ${p.method ?? "transfer"} from "${p.payer_name ?? "unknown payer"}"`;
+      const confident = m.confidence === "confident";
+      return {
+        ...base,
+        grp: "cash_to_apply",
+        rule_id: "paid_check",
+        reason: confident
+          ? `${received}. ${m.how === "memo" ? "The memo names this invoice." : "Payer and amount match this invoice only."}`
+          : m.confidence === "ambiguous"
+            ? `${received}. It could be for ${m.candidates.length} invoices (${m.candidates.join(", ")}), so all are held until someone picks.`
+            : `${received}. The amount does not match an invoice exactly, so every open invoice for this customer is held.`,
+        owner: confident ? "Tool" : "AR Specialist",
+        route: confident ? "Apply the payment in QuickBooks. No reminder." : "Pick which invoice the payment is for.",
+        detail: { ...detail, payment_ids: pm.map((x) => x.payment_id), match_how: m.how, match_confidence: m.confidence },
+      };
+    }
+
+    // 2. Disputed in a ticket?
+    const disputes = disputeByInvoice.get(inv.invoice_id);
+    if (disputes && disputes.length > 0) {
+      const first = disputes[0];
+      const t = ticketById.get(first.ticket_id);
+      return {
+        ...base,
+        grp: "disputed",
+        rule_id: "dispute_check",
+        reason: `Ticket ${first.ticket_id} (${t?.created_at.slice(0, 10)}, marked ${t?.status}) contests this invoice: "${first.claim_summary ?? t?.subject ?? ""}".`,
+        owner: am,
+        route:
+          inv.amount > s.credit_approval_limit
+            ? "Account manager decides. Any credit above the limit goes to the VP Finance."
+            : "Account manager decides.",
+        detail: {
+          ...detail,
+          ticket_ids: disputes.map((d) => d.ticket_id),
+          hold_flags: [...new Set(custHolds.flatMap((h) => h.hold_flags))],
+          read_source: first.source,
+        },
+      };
+    }
+
+    // 3. Escalation on the account?
+    if (custHolds.length > 0) {
+      const flags = [...new Set(custHolds.flatMap((h) => h.hold_flags))];
+      const first = custHolds[0];
+      return {
+        ...base,
+        grp: "on_hold",
+        rule_id: "escalation_check",
+        reason: `Ticket ${first.ticket_id} raises ${flags.join(" and ")}: "${first.trigger_sentence ?? ""}"`,
+        owner: "Head of Support",
+        route: "Head of Support and the account manager agree when chasing can resume.",
+        detail: { ...detail, ticket_ids: custHolds.map((h) => h.ticket_id), hold_flags: flags, read_source: first.source },
+      };
+    }
+
+    // 4. Failed card.
+    if (inv.status === "payment_failed") {
+      const daysLeft = s.writeoff_days - dpd;
+      const urgent = daysLeft <= s.writeoff_warning_days;
+      return {
+        ...base,
+        grp: "failed_card",
+        rule_id: "failed_card",
+        reason: `Card payment failed ${dpd} days ago. ${daysLeft <= 0 ? "Past the automatic write-off age." : `${daysLeft} days until automatic write-off.`}`,
+        owner: urgent ? "AR Specialist" : "Tool",
+        route: urgent ? "Call or email today: write-off is close." : "Card-update email with a payment link.",
+        detail: { ...detail, days_to_writeoff: daysLeft, writeoff_warning: urgent },
+      };
+    }
+
+    // 5. Not yet in the reminder window.
+    if (stage === null) {
+      return {
+        ...base,
+        grp: "not_due",
+        rule_id: "not_due",
+        reason: `Due ${inv.due_date}, in ${-dpd} days. Courtesy note goes ${-s.stage_days.courtesy} days before.`,
+        owner: "Tool",
+        route: "No action yet.",
+        detail,
+      };
+    }
+
+    // 6. Needs a person.
+    const needs: string[] = [];
+    if (isTop) needs.push(`top-${s.top_account_count} account (${money(cust?.current_arr ?? 0)} ARR)`);
+    if (stage === "45-day") needs.push("final notice stage");
+    if (dpd > s.escalate_after_days) needs.push(`${dpd} days overdue`);
+    if (needs.length > 0) {
+      const toDana = dpd > s.escalate_after_days;
+      return {
+        ...base,
+        grp: "needs_person",
+        rule_id: "person_check",
+        reason: `A person reads this first: ${needs.join(", ")}.`,
+        owner: toDana ? "VP Finance" : "AR Specialist",
+        route: toDana ? "Escalated to the VP Finance." : "Draft prepared for review before sending.",
+        detail: { ...detail, needs },
+      };
+    }
+
+    // 7. Clear to chase.
+    const auto = stage !== "grace" && s.auto_send_stages.includes(stage);
+    return {
+      ...base,
+      grp: "clear_to_chase",
+      rule_id: "clear",
+      reason:
+        stage === "grace"
+          ? `${dpd} days past due. First reminder goes on day ${s.stage_days.first}.`
+          : stage === "courtesy"
+            ? `Due ${dpd === 0 ? "today" : `in ${-dpd} days`}. Courtesy note is due. No payment, dispute or complaint found.`
+            : `${dpd} days past due. ${stage} reminder is due. No payment, dispute or complaint found.`,
+      owner: auto || stage === "grace" ? "Tool" : "AR Specialist",
+      route: stage === "grace" ? "Waiting." : auto ? "Sends on its own." : "Draft prepared for approval.",
+      detail: { ...detail, auto_send: auto },
+    };
+  });
+
+  return { states, matches, topAccountIds: [...top.ids], topAccountThreshold: top.threshold };
+}

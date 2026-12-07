@@ -1,0 +1,34 @@
+import { db, insertChunks } from "@/lib/db";
+import {
+  loadContacts,
+  loadContracts,
+  loadCustomers,
+  loadInvoices,
+  loadPayments,
+  loadTickets,
+} from "@/lib/data-files";
+import { executeRun, writeDefaultSettings } from "@/lib/run";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 300;
+
+/** Clears everything and reloads the data room exports, then runs the sort once. */
+export async function POST() {
+  try {
+    const { error } = await db().rpc("reset_all");
+    if (error) throw new Error(error.message);
+    const [customers, contacts, contracts, invoices, payments, tickets] = await Promise.all([
+      insertChunks("customers", loadCustomers()),
+      insertChunks("contacts", loadContacts()),
+      insertChunks("contracts", loadContracts()),
+      insertChunks("invoices", loadInvoices()),
+      insertChunks("payments", loadPayments()),
+      insertChunks("tickets", loadTickets()),
+    ]);
+    await writeDefaultSettings();
+    const run = await executeRun();
+    return Response.json({ ok: true, loaded: { customers, contacts, contracts, invoices, payments, tickets }, run });
+  } catch (e) {
+    return Response.json({ ok: false, error: e instanceof Error ? e.message : String(e) }, { status: 500 });
+  }
+}

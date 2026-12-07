@@ -1,0 +1,62 @@
+import type { Settings } from "./types";
+
+export const DEFAULT_SETTINGS: Settings = {
+  as_of: "2026-10-31",
+  stage_days: { courtesy: -5, first: 7, second: 21, final: 45 },
+  top_account_count: 50,
+  escalate_after_days: 90,
+  credit_approval_limit: 1000,
+  auto_send_stages: ["courtesy", "7-day"],
+  writeoff_days: 150,
+  writeoff_warning_days: 14,
+  paid_hold_days: { wire: 5, ach: 5, check: 10 },
+  dispute_clock_days: 3,
+  hold_lookback_days: 90,
+};
+
+export const SETTING_META: Record<keyof Settings, { label: string; description: string }> = {
+  as_of: {
+    label: "Today's date for the run",
+    description: "The data room is a snapshot at 31 October 2026, so the tool treats that as today.",
+  },
+  stage_days: {
+    label: "Reminder schedule",
+    description: "Days relative to the due date: courtesy note, then first, second and final reminders.",
+  },
+  top_account_count: {
+    label: "Top accounts that need a person",
+    description: "Nothing goes to one of the largest accounts by ARR without a person reading it first.",
+  },
+  escalate_after_days: {
+    label: "Escalate to VP Finance after",
+    description: "Days past due at which an unpaid invoice goes to the VP Finance.",
+  },
+  credit_approval_limit: {
+    label: "Credit approval limit",
+    description: "Corrections above this amount need the VP Finance's sign-off.",
+  },
+  auto_send_stages: {
+    label: "Stages that send without review",
+    description: "Only for accounts outside the top group with no dispute, complaint or possible payment.",
+  },
+  writeoff_days: {
+    label: "Card write-off age",
+    description: "Card invoices unpaid after this many days are written off automatically.",
+  },
+  writeoff_warning_days: {
+    label: "Write-off warning window",
+    description: "Warn this many days before a failed-card invoice is written off.",
+  },
+  paid_hold_days: {
+    label: "How long an 'I've paid' hold lasts",
+    description: "Working days before the invoice returns to the AR Specialist if no money has arrived.",
+  },
+  dispute_clock_days: {
+    label: "Dispute decision clock",
+    description: "Working days the account manager has to decide before it escalates.",
+  },
+  hold_lookback_days: {
+    label: "Complaint look-back",
+    description: "How far back a legal, regulator, chargeback or cancellation ticket keeps an account on hold.",
+  },
+};
