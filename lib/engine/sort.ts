@@ -74,15 +74,23 @@ export function runEngine(input: EngineInput): EngineOutput {
 
   // --- Ticket reads: disputes by invoice, escalations by customer ----------
   const disputeByInvoice = new Map<string, TicketRead[]>();
+  const disputeByCustomer = new Map<string, TicketRead[]>();
   const holdByCustomer = new Map<string, TicketRead[]>();
   const lookbackStart = addDays(s.as_of, -s.hold_lookback_days);
-  for (const r of ticketReads) {
-    const t = ticketById.get(r.ticket_id);
+  for (const r0 of ticketReads) {
+    const t = ticketById.get(r0.ticket_id);
     if (!t) continue;
+    const recent = t.created_at.slice(0, 10) >= lookbackStart;
+    // A complaint that support has not closed counts as an escalation: nobody chases over it.
+    const openComplaint = r0.is_complaint && !r0.is_dispute && (t.status === "open" || t.status === "pending");
+    const r = openComplaint && !r0.hold_flags.includes("open complaint") ? { ...r0, hold_flags: [...r0.hold_flags, "open complaint"] } : r0;
     if (r.is_dispute && r.invoice_ref) {
+      // Zendesk status is ignored here on purpose: most disputed invoices are marked solved and still unpaid.
       disputeByInvoice.set(r.invoice_ref, [...(disputeByInvoice.get(r.invoice_ref) ?? []), r]);
+    } else if (r.is_dispute && t.customer_id && recent) {
+      disputeByCustomer.set(t.customer_id, [...(disputeByCustomer.get(t.customer_id) ?? []), r]);
     }
-    if (r.hold_flags.length > 0 && t.customer_id && t.created_at.slice(0, 10) >= lookbackStart) {
+    if (r.hold_flags.length > 0 && t.customer_id && recent) {
       holdByCustomer.set(t.customer_id, [...(holdByCustomer.get(t.customer_id) ?? []), r]);
     }
   }
@@ -184,8 +192,10 @@ export function runEngine(input: EngineInput): EngineOutput {
         reason:
           `Ticket ${first.ticket_id} raises ${flags.join(" and ")}: "${first.trigger_sentence ?? ""}"` +
           (alsoDisputed.length ? ` The invoice is also disputed in ${alsoDisputed.map((d) => d.ticket_id).join(", ")}.` : ""),
-        owner: "Head of Support",
-        route: "Head of Support and the account manager agree when chasing can resume.",
+        owner: flags.some((f) => f !== "open complaint") ? "Head of Support" : am,
+        route: flags.some((f) => f !== "open complaint")
+          ? "Head of Support and the account manager agree when chasing can resume."
+          : "Held while the complaint is open. Account manager says when chasing can resume.",
         detail: {
           ...detail,
           ticket_ids: [...new Set([...custHolds.map((h) => h.ticket_id), ...alsoDisputed.map((d) => d.ticket_id)])],
@@ -198,15 +208,25 @@ export function runEngine(input: EngineInput): EngineOutput {
     }
 
     // 3. Disputed in a ticket?
-    const disputes = disputeByInvoice.get(inv.invoice_id);
-    if (disputes && disputes.length > 0) {
+    const named = disputeByInvoice.get(inv.invoice_id) ?? [];
+    // A billing dispute that names no invoice still holds the customer's invoices issued before the ticket.
+    const unnamed = (disputeByCustomer.get(inv.customer_id) ?? []).filter((d) => {
+      const dt = ticketById.get(d.ticket_id);
+      return dt ? dt.created_at.slice(0, 10) >= inv.issue_date : false;
+    });
+    const disputes = named.length ? named : unnamed;
+    if (disputes.length > 0) {
       const first = disputes[0];
       const t = ticketById.get(first.ticket_id);
+      const claim = (first.claim_summary ?? t?.subject ?? "").replace(/\.$/, "");
       return {
         ...base,
         grp: "disputed",
         rule_id: "dispute_check",
-        reason: `Ticket ${first.ticket_id} (${t?.created_at.slice(0, 10)}, marked ${t?.status}) contests this invoice: "${first.claim_summary ?? t?.subject ?? ""}".`,
+        reason:
+          `Ticket ${first.ticket_id} (${t?.created_at.slice(0, 10)}, marked ${t?.status}): ${claim}.` +
+          (named.length ? "" : " The ticket does not name an invoice, so this one is held until the account manager confirms.") +
+          (first.withholding ? " Customer says they will not pay until it is fixed." : ""),
         owner: am,
         route:
           inv.amount > s.credit_approval_limit
@@ -218,6 +238,10 @@ export function runEngine(input: EngineInput): EngineOutput {
           tickets: ticketInfo(disputes.map((d) => d.ticket_id)),
           hold_flags: [...new Set(custHolds.flatMap((h) => h.hold_flags))],
           read_source: first.source,
+          claim_type: first.claim_type,
+          withholding: first.withholding,
+          invoice_named: named.length > 0,
+          quote: first.trigger_sentence,
         },
       };
     }

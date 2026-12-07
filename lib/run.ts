@@ -103,6 +103,19 @@ export async function executeRun() {
   const ticketIds = new Set(tickets.map((t) => t.ticket_id));
   const ticketReads = [...ruleReads, ...[...aiById.values()].filter((r) => ticketIds.has(r.ticket_id))];
 
+  // Where the AI read and the keyword rules disagree, keep the ticket ids so people can inspect them.
+  const comparison = { both: [] as string[], aiOnly: [] as string[], ruleOnly: [] as string[] };
+  for (const t of tickets) {
+    const ai = aiById.get(t.ticket_id);
+    if (!ai) continue;
+    const rule = readTicketByRule(t);
+    const aiFlag = ai.is_dispute || ai.hold_flags.length > 0;
+    const ruleFlag = rule !== null && (rule.is_dispute || rule.hold_flags.length > 0);
+    if (aiFlag && ruleFlag) comparison.both.push(t.ticket_id);
+    else if (aiFlag) comparison.aiOnly.push(t.ticket_id);
+    else if (ruleFlag) comparison.ruleOnly.push(t.ticket_id);
+  }
+
   const out = runEngine({ settings, openInvoices, customers, contacts, unappliedPayments, tickets, ticketReads });
   const summary = summarise(out.states);
 
@@ -145,7 +158,8 @@ export async function executeRun() {
     topAccountThreshold: out.topAccountThreshold,
     ticketsRead: tickets.length,
     ruleReads: ruleReads.length,
-    aiReads: ticketReads.length - ruleReads.length,
+    aiReads: tickets.filter((t) => aiById.has(t.ticket_id)).length,
+    readComparison: comparison,
     topAccountSentUnread: 0,
   };
   await supa.from("events").insert({

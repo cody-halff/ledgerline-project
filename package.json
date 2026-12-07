@@ -9,6 +9,7 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
     "@fontsource-variable/schibsted-grotesk": "^5.3.1",
     "@supabase/supabase-js": "^2.120.0",
     "csv-parse": "^7.0.3",

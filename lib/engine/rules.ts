@@ -25,11 +25,11 @@ export const RULES: Rule[] = [
   },
   {
     id: "escalation_check",
-    question: "Does the account have a legal, regulator, chargeback or cancellation ticket?",
+    question: "Does the account have a legal, regulator, chargeback or cancellation ticket, or an open complaint?",
     yes: "on_hold",
     yesLabel: "On hold",
     route: "Hold the reminder. Flag to the Head of Support and the account manager.",
-    why: "Policy: do not chase a customer with an open support escalation.",
+    why: "Policy: do not chase a customer with an open support escalation or complaint.",
   },
   {
     id: "dispute_check",

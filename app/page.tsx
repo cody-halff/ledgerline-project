@@ -178,8 +178,15 @@ export default async function OverviewPage() {
               <Fact
                 term="Tickets read"
                 value={String(s.ticketsRead)}
-                note={s.aiReads > 0 ? `${s.aiReads} by AI, ${s.ruleReads} by rule` : `${s.ruleReads} flagged by rule, AI read not yet on`}
+                note={s.aiReads > 0 ? `${s.aiReads} by AI${s.aiReads < s.ticketsRead ? `, ${s.ticketsRead - s.aiReads} by keyword rule only` : ""}` : `${s.ruleReads} flagged by keyword rule, AI read not yet run`}
               />
+              {s.readComparison && s.aiReads > 0 && (
+                <Fact
+                  term="AI read against keyword rules"
+                  value={`${s.readComparison.aiOnly.length} added, ${s.readComparison.ruleOnly.length} rejected`}
+                  note={`${s.readComparison.both.length} agreed`}
+                />
+              )}
               <Fact term="Top accounts" value={String(s.topAccounts)} note={`ARR ${usd(s.topAccountThreshold)} or more`} />
             </dl>
           </div>

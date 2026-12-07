@@ -19,6 +19,7 @@ export type RunSummary = {
   ticketsRead: number;
   ruleReads: number;
   aiReads: number;
+  readComparison?: { both: string[]; aiOnly: string[]; ruleOnly: string[] };
   topAccountSentUnread: number;
 };
 

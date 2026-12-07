@@ -41,7 +41,7 @@ export const GROUP_STYLE: Record<Group, { bg: string; text: string; label: strin
     text: "text-hold",
     label: "On hold",
     next: "Held. Head of Support.",
-    about: "Account has a legal, regulator, chargeback or cancellation ticket. No reminder.",
+    about: "Account has a legal, regulator, chargeback or cancellation ticket, or a complaint support has not closed. No reminder.",
   },
   not_due: {
     bg: "bg-notdue",
