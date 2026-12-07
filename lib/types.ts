@@ -133,6 +133,6 @@ export type Settings = {
   auto_max_edit_rate_pct: number;
   reply_minutes_assumed: number;
   person_only_alert_per_week: number;
-  /** The date up to which reminders sent outside the tool are on record. Null: nothing loaded yet. */
-  reminder_history_through: string | null;
+  /** The date up to which reminders sent outside the tool are on record. Empty: nothing loaded yet. */
+  reminder_history_through: string;
 };

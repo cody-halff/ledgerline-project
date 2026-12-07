@@ -192,6 +192,9 @@ eq("email: a sender address alone does not make it live", emailStatus("test").li
 eq("email: live needs both the setting and a sender address", emailStatus("live").live, true);
 process.env = env;
 
+// ---------- 10. Settings
+check("settings: no default is null (the settings table refuses nulls, which broke Reload)", Object.entries(DEFAULT_SETTINGS).every(([, v]) => v !== null && v !== undefined), Object.entries(DEFAULT_SETTINGS).filter(([, v]) => v === null || v === undefined).map(([k]) => k).join(", "));
+
 console.log(`\n${passed} passed, ${failures.length} failed`);
 if (failures.length) {
   console.log(failures.map((f) => ` - ${f}`).join("\n"));

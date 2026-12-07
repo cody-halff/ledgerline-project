@@ -35,7 +35,7 @@ export const DEFAULT_SETTINGS: Settings = {
   // Second reminders, final notices and top accounts stay with a person. Warn if that load grows to this many a week.
   person_only_alert_per_week: 10,
   // Until this is set, the tool does not know what was sent before it, so nothing sends on its own.
-  reminder_history_through: null,
+  reminder_history_through: "",
 };
 
 export const SETTING_META: Record<keyof Settings, { label: string; description: string }> = {
