@@ -215,8 +215,9 @@ export async function executeRun() {
       heldByTicket.set(tid, (heldByTicket.get(tid) ?? 0) + Number(s.detail.amount ?? 0));
     }
   }
+  // A hold a person added in the spot check is already a person's decision, so it is not queued for review.
   const needsReview = (tid: string) =>
-    (heldByTicket.get(tid) ?? 0) >= settings.review_threshold && !verdictByTicket.has(tid);
+    (heldByTicket.get(tid) ?? 0) >= settings.review_threshold && !verdictByTicket.has(tid) && !missedNote.has(tid);
   const review = {
     threshold: settings.review_threshold,
     toReview: 0,
@@ -237,7 +238,9 @@ export async function executeRun() {
     const ids = s.detail.ticket_ids as string[];
     s.detail.review = ids.some(needsReview)
       ? "To review"
-      : ids.some((t) => verdictByTicket.get(t) === "confirmed")
+      : ids.some((t) => missedNote.has(t))
+        ? "Hold added by a person"
+        : ids.some((t) => verdictByTicket.get(t) === "confirmed")
         ? "Confirmed by a person"
         : "Below review value";
   }

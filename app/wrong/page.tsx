@@ -100,7 +100,7 @@ export default async function WrongPage() {
                   Not measured. <L href="/review">{review?.passAgreed ?? 0} of the passed tickets have been checked</L> by a person and {review?.passMissed ?? 0} misses recorded.
                 </>
               ),
-              size: "34 passed tickets on accounts owing $5,000 or more",
+              size: "Every passed ticket on an account owing $5,000 or more is listed for checking",
               status: "Unknown",
               caught: "The spot check on AI Reader checks, and a person reading every reminder for the first two weeks. Any miss keeps automatic sending locked.",
             },

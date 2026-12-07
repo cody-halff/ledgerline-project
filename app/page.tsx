@@ -76,7 +76,7 @@ export default async function OverviewPage() {
         <div>
           <h1 className="text-xl font-semibold tracking-tight">Overview</h1>
           <p className="text-[13px] text-muted">
-            Sorted {new Date(run.finished_at ?? run.started_at).toUTCString().replace("GMT", "UTC")}
+            Sorted {new Date(run.finished_at ?? run.started_at).toLocaleString("en-US", { timeZone: "America/Chicago", dateStyle: "medium", timeStyle: "short" })} Central
           </p>
         </div>
         <Actions hasData />

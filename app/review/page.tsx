@@ -96,6 +96,10 @@ export default async function ReviewPage() {
     return `${day(replied)}, ${after}`;
   };
 
+  const { data: addedRows, error: addedErr } = await db().from("pass_checks").select("ticket_id").eq("verdict", "missed");
+  if (addedErr) throw new Error(addedErr.message);
+  const addedByPerson = new Set((addedRows ?? []).map((a) => a.ticket_id as string));
+
   const items: ReviewItem[] = ids
     .map((tid): { item: ReviewItem; heldAmount: number } => {
       const t = flagged.get(tid);
@@ -182,6 +186,8 @@ export default async function ReviewPage() {
       };
       return { item, heldAmount };
     })
+    // A hold a person added in the spot check is theirs already: it is shown there, not queued here.
+    .filter(({ item }) => !addedByPerson.has(item.ticket_id))
     .filter(({ item }) => item.state === "overruled" || item.invoices.length > 0)
     .sort((a, b) => b.heldAmount - a.heldAmount)
     .map(({ item }) => item);
