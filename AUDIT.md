@@ -29,6 +29,11 @@ The data was then reloaded from the data room, so the app is at a clean baseline
 4. **A hold a person added was queued for a person to review.** It now shows as "Hold added by a person".
 5. **The Sent tile counted loaded history as "not sent".** Corrected.
 6. **The test inbox address was shown in full on the public audit page.** Shortened.
+7. **The target label on the overview chart sat behind the bars and could not be read.** Now boxed and
+   drawn above them.
+
+After the last fix was deployed the sort was run again on the live data: INV-25769 is back in Failed card,
+and the groups match the baseline (Disputed 16, Failed card 15, 117 open invoices).
 
 ## What was tested
 
