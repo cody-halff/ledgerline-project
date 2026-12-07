@@ -1,0 +1,199 @@
+/**
+ * Audit of the rule and calculation code against cases with known answers.
+ * Run: npx tsx scripts/audit.ts   (needs no database and no API key)
+ */
+import { arithmeticFor, clockDeadline, workOut, type Contract } from "../lib/disputes";
+import type { BriefRead } from "../lib/ai/brief";
+import { emailStatus } from "../lib/email";
+import { loadContacts, loadCustomers, loadInvoices, loadPayments, loadTickets } from "../lib/data-files";
+import { matchPayment } from "../lib/engine/match";
+import { runEngine } from "../lib/engine/sort";
+import { readTicketByRule } from "../lib/engine/tickets";
+import { classify, dueDrafts, reminderCounts, stageReadiness, type ReminderRow } from "../lib/reminders";
+import { DEFAULT_SETTINGS } from "../lib/settings";
+import { buildDraft, TEMPLATES } from "../lib/templates";
+import type { Customer, Invoice, InvoiceState, Payment, Settings, Ticket, TicketRead } from "../lib/types";
+import { detectKind } from "../lib/upload";
+
+let passed = 0;
+const failures: string[] = [];
+function check(name: string, ok: boolean, detail = "") {
+  if (ok) passed += 1;
+  else failures.push(`${name}${detail ? `: ${detail}` : ""}`);
+  console.log(`${ok ? "pass" : "FAIL"}  ${name}${ok || !detail ? "" : `  -> ${detail}`}`);
+}
+const eq = (name: string, got: unknown, want: unknown) => check(name, JSON.stringify(got) === JSON.stringify(want), `got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
+
+// ---------- 1. The sort, on the data room files with keyword reads
+const s: Settings = { ...DEFAULT_SETTINGS };
+const invoices = loadInvoices() as unknown as Invoice[];
+const open = invoices.filter((i) => ["open", "overdue", "payment_failed"].includes(i.status));
+const customers = loadCustomers() as unknown as Customer[];
+const contacts = loadContacts();
+const payments = loadPayments() as unknown as Payment[];
+const unapplied = payments.filter((p) => !p.invoice_id);
+const custIds = new Set(open.map((i) => i.customer_id));
+const tickets = (loadTickets() as unknown as Ticket[]).filter((t) => t.customer_id && custIds.has(t.customer_id));
+const reads = tickets.map(readTicketByRule).filter((r): r is TicketRead => r !== null);
+const out = runEngine({ settings: s, openInvoices: open, customers, contacts: contacts as never, unappliedPayments: unapplied, tickets, ticketReads: reads });
+
+eq("sort: every open invoice gets exactly one state", out.states.length, open.length);
+eq("sort: no invoice appears twice", new Set(out.states.map((x) => x.invoice_id)).size, open.length);
+const total = out.states.reduce((a, x) => a + Number(x.detail.amount), 0);
+eq("sort: amounts add up to open AR", Math.round(total), 1430632);
+const overdue = out.states.filter((x) => x.is_overdue);
+eq("sort: overdue count and amount match the AR aging file", [overdue.length, Math.round(overdue.reduce((a, x) => a + Number(x.detail.amount), 0))], [54, 633245]);
+check("sort: overdue means past the due date", out.states.every((x) => x.is_overdue === x.days_past_due > 0));
+check("sort: nothing in Not due is overdue", out.states.filter((x) => x.grp === "not_due").every((x) => !x.is_overdue));
+check("sort: every failed-card invoice has status payment_failed", out.states.filter((x) => x.grp === "failed_card").every((x) => x.detail.invoice_status === "payment_failed"));
+check("sort: no top account is in Clear to chase", out.states.filter((x) => x.grp === "clear_to_chase").every((x) => !x.top_account));
+check("sort: every state has a reason, an owner and a next step", out.states.every((x) => x.reason && x.owner && x.route));
+const held = new Set(out.matches.flatMap((m) => m.candidates));
+check("sort: every invoice a receipt could be for is in Cash to apply", [...held].every((id) => out.states.find((x) => x.invoice_id === id)?.grp === "cash_to_apply"));
+eq("sort: precedence. A paid-looking invoice outranks a dispute on it", out.states.filter((x) => x.grp === "cash_to_apply").length, held.size);
+eq("sort: top accounts", out.topAccountIds.length >= 50, true);
+
+// stages
+const stageOf = (dpd: number) => out.states.find((x) => x.days_past_due === dpd && (x.grp === "clear_to_chase" || x.grp === "needs_person"))?.stage;
+check("stage: 7 to 20 days late is the first reminder", [7, 12, 20].every((d) => stageOf(d) === undefined || stageOf(d) === "7-day"));
+check("stage: 1 to 6 days late waits (grace)", [1, 3, 6].every((d) => stageOf(d) === undefined || stageOf(d) === "grace"));
+check("stage: 5 days before due to the due date is the courtesy note", [-5, -2, 0].every((d) => stageOf(d) === undefined || stageOf(d) === "courtesy"));
+
+// ---------- 2. Payment matching
+const inv = (id: string, cust: string, amount: number, due = "2026-10-01"): Invoice => ({ invoice_id: id, customer_id: cust, customer_name: null, type: "subscription", issue_date: "2026-09-01", due_date: due, amount, status: "overdue", paid_date: null, payment_method: "ach" });
+const cust = (id: string, name: string) => ({ customer_id: id, name }) as unknown as Customer;
+const pay = (o: Partial<Payment>): Payment => ({ payment_id: "P1", received_date: "2026-10-20", amount: 1000, method: "ach", payer_name: null, memo: null, applied_date: null, invoice_id: null, ...o }) as Payment;
+const cs = [cust("C1", "Acme Consulting Group"), cust("C2", "Borealis Legal LLP")];
+const os = [inv("INV-00001", "C1", 1000), inv("INV-00002", "C1", 2500), inv("INV-00003", "C2", 1000)];
+let m = matchPayment(pay({ payer_name: "ACME CONSULTING GROUP", amount: 1000 }), os, cs);
+eq("match: payer and exact amount, one invoice", [m.confidence, m.proposed_invoice_id], ["confident", "INV-00001"]);
+m = matchPayment(pay({ payer_name: "Nobody Known Ltd", memo: "payment INV-00002", amount: 2500 }), os, cs);
+eq("match: memo names the invoice and the amount agrees", [m.confidence, m.proposed_invoice_id], ["confident", "INV-00002"]);
+m = matchPayment(pay({ payer_name: "Acme Consulting Group", amount: 777 }), os, cs);
+check("match: right payer, odd amount holds all that customer's invoices and proposes none", m.proposed_invoice_id === null && m.candidates.includes("INV-00001") && m.candidates.includes("INV-00002") && !m.candidates.includes("INV-00003"), JSON.stringify(m));
+m = matchPayment(pay({ payer_name: "ACME CONSULT", amount: 1000 }), os, cs);
+check("match: a cut-off payer name still finds the customer", m.candidates.includes("INV-00001"), JSON.stringify(m));
+m = matchPayment(pay({ payer_name: "Zzz Holdings", amount: 1000 }), os, cs);
+check("match: unknown payer with a matching amount holds every invoice of that amount and proposes none", m.proposed_invoice_id === null && m.candidates.includes("INV-00001") && m.candidates.includes("INV-00003"), JSON.stringify(m));
+m = matchPayment(pay({ payer_name: "Zzz Holdings", amount: 123.45 }), os, cs);
+eq("match: unknown payer and no matching amount holds nothing", m.candidates.length, 0);
+
+// ---------- 3. Dispute arithmetic
+const contract: Contract = { customer_id: "C1", term_start: "2026-08-27", term_end: "2027-08-26", plan: "Enterprise", seats: 46, price_per_seat_per_month: 88, platform_fee: 12000, arr: 60576, change_type: "expansion" };
+const older: Contract = { ...contract, term_start: "2025-08-27", term_end: "2026-08-26", seats: 39 };
+const a = arithmeticFor([older, contract], { issue_date: "2026-08-27", amount: 60576, months: 12 });
+eq("dispute: picks the contract term in force on the issue date", a?.seats, 46);
+eq("dispute: contract arithmetic", [a?.seatCharge, a?.platformFee, a?.expected, a?.matches], [48576, 12000, 60576, true]);
+const q = arithmeticFor([{ ...contract, seats: 31, price_per_seat_per_month: 68, platform_fee: 0 }], { issue_date: "2026-08-27", amount: 6324, months: 3 });
+eq("dispute: a quarterly invoice is three months of seats", [q?.expected, q?.matches], [6324, true]);
+const base: BriefRead = { customer_position: "", asks_for: "corrected_invoice", basis: "other", seats_claimed: 0, seats_to_remove: 0, discount_percent: 0, discount_months: 0, fee_named: "", record_conflicts: [], to_check: [] };
+let w = workOut({ ...base, seats_claimed: 38 }, a, 60576, "INV-25787 shows 62 seats against 38 actual people.");
+eq("dispute: credit for a claimed seat count", [w.credit, w.corrected], [8448, 52128]);
+w = workOut({ ...base, seats_claimed: 38 }, a, 60576, "we have fewer people now");
+eq("dispute: a number the customer did not write is ignored", w.credit, null);
+w = workOut({ ...base, seats_to_remove: 3 }, { ...a!, seats: 28 }, 41568, "includes 3 seats for people who left");
+eq("dispute: credit for seats to remove", w.credit, 3168);
+w = workOut({ ...base, discount_percent: 50, discount_months: 3 }, a, 46848, "offered us 50% off for three months");
+eq("dispute: percentage discount over some of the months (three written as a word)", w.credit, 5856);
+w = workOut({ ...base, discount_percent: 15 }, { ...a!, months: 1 }, 1224, "includes a 15% multi-year discount");
+eq("dispute: percentage discount on a one-month invoice", w.credit, 183.6);
+w = workOut({ ...base, asks_for: "void_invoice" }, a, 26112, "Void it please.");
+eq("dispute: a request to void puts the whole invoice at stake and gives no credit figure", [w.credit, w.atStake], [null, 26112]);
+w = workOut({ ...base, seats_claimed: 60 }, a, 60576, "we have 60 people");
+eq("dispute: a claimed seat count above the contract gives no credit", w.credit, null);
+w = workOut({ ...base, seats_claimed: 38 }, null, 60576, "38 people");
+eq("dispute: no contract on record means no credit figure", w.credit, null);
+
+// ---------- 4. The three-day clock
+const iso = (d: Date) => d.toISOString().slice(0, 10);
+eq("clock: three working days from a Monday is Thursday", iso(clockDeadline("2026-12-07T15:00:00Z", 3)), "2026-12-10");
+eq("clock: three working days from a Thursday skips the weekend", iso(clockDeadline("2026-12-10T15:00:00Z", 3)), "2026-12-15");
+eq("clock: from a Saturday counts Monday as day one", iso(clockDeadline("2026-12-12T15:00:00Z", 3)), "2026-12-16");
+
+// ---------- 5. Reminder drafts
+const due = dueDrafts(out.states, s);
+check("drafts: one for every chaseable invoice at a reminder stage", due.length > 0 && due.every((d) => ["clear_to_chase", "needs_person"].includes(d.state.grp)));
+check("drafts: no unfilled template fields", due.every((d) => !/\{\{/.test(d.draft.subject + d.draft.body)), due.find((d) => /\{\{/.test(d.draft.subject + d.draft.body))?.draft.invoice_id);
+check("drafts: each names its invoice and states its amount", due.every((d) => (d.draft.subject + d.draft.body).includes(d.draft.invoice_id) && d.draft.body.includes(d.draft.amount_text)));
+check("drafts: no recipient is a contact who has left", due.every((d) => !((d.state.detail.stale_contacts as { name: string }[]) ?? []).some((c) => c.name === d.draft.to_name)));
+check("drafts: grace-period and not-due invoices get none", out.states.filter((x) => x.stage === "grace" || x.stage === null).every((x) => buildDraft(x, s) === null));
+const fake = (stage: string, amount: number): InvoiceState => ({ ...due[0].state, invoice_id: "INV-99999", stage: stage as never, detail: { ...due[0].state.detail, amount, due_date: "2026-10-14" } });
+for (const stage of Object.keys(TEMPLATES)) {
+  const d = buildDraft(fake(stage, 1234.5), s)!;
+  check(`drafts: ${stage} template fills completely`, !/\{\{/.test(d.subject + d.body) && d.body.includes("$1,234.50") && (d.subject + d.body).includes("INV-99999"), d.subject);
+}
+eq("drafts: the final notice carries a caution", Boolean(buildDraft(fake("45-day", 100), s)?.caution), true);
+eq("drafts: other stages carry none", buildDraft(fake("7-day", 100), s)?.caution, null);
+
+// ---------- 6. Gap rule and counts
+const row = (o: Partial<ReminderRow>): ReminderRow => ({ invoice_id: "X", stage: "7-day", status: "sent", to_name: null, to_email: null, subject: "", body: "", edited: false, tone: null, sent_at: "2026-10-28T12:00:00Z", delivery: "own_mail", automatic: false, ...o });
+const first = due.find((d) => d.draft.stage === "7-day")!;
+const id = first.draft.invoice_id;
+let c = classify([first], [], s)[0];
+eq("gap: nothing sent means to send", c.status, "to_send");
+c = classify([first], [row({ invoice_id: id, stage: "7-day" })], s)[0];
+eq("gap: the same stage already sent means sent", c.status, "sent");
+c = classify([first], [row({ invoice_id: id, stage: "courtesy", sent_at: "2026-10-28T12:00:00Z" })], s)[0];
+eq("gap: another reminder 3 days ago means waiting until day 7", [c.status, c.notBefore], ["waiting", "2026-11-04"]);
+c = classify([first], [row({ invoice_id: id, stage: "courtesy", sent_at: "2026-10-20T12:00:00Z" })], s)[0];
+eq("gap: another reminder 11 days ago means to send", c.status, "to_send");
+c = classify([first], [row({ invoice_id: id, stage: "unknown", delivery: "before_tool", sent_at: "2026-10-27T12:00:00Z" })], s)[0];
+eq("gap: a hand-sent email with no stage still starts the gap", c.status, "waiting");
+c = classify([first], [row({ invoice_id: id, stage: "7-day", status: "skipped" })], s)[0];
+eq("gap: marked not to send means skipped", c.status, "skipped");
+c = classify([first], [row({ invoice_id: "INV-OTHER", stage: "courtesy" })], s)[0];
+eq("gap: a reminder on a different invoice does not count", c.status, "to_send");
+const counts = reminderCounts(due, [row({ invoice_id: id, stage: "7-day" }), row({ invoice_id: "Z", stage: "unknown", delivery: "before_tool" })], s);
+eq("counts: sent excludes history loaded from before the tool", [counts.sent, counts.beforeTool, counts.toSend], [1, 1, due.length - 1]);
+
+// ---------- 7. Readiness for automatic sending
+const ctx = { spotMisses: 0, historyLoaded: true, feedFresh: true };
+const many = (n: number, o: Partial<ReminderRow> = {}) => Array.from({ length: n }, (_, i) => row({ invoice_id: `I${i}`, stage: "courtesy", sent_at: "2026-11-02T12:00:00Z", ...o }));
+eq("ready: nothing reviewed is not ready", stageReadiness("courtesy", [], s, ctx).ready, false);
+eq("ready: 30 reviewed over 10+ days with no edits is ready", stageReadiness("courtesy", many(30), s, ctx).ready, true);
+eq("ready: 29 is not enough", stageReadiness("courtesy", many(29), s, ctx).ready, false);
+eq("ready: automatic sends do not count as reviewed", stageReadiness("courtesy", many(30, { automatic: true }), s, ctx).ready, false);
+eq("ready: too many edited blocks it", stageReadiness("courtesy", [...many(27), ...many(3, { edited: true })], s, ctx).ready, false);
+eq("ready: one stop for a missed payment blocks it", stageReadiness("courtesy", [...many(30), row({ invoice_id: "S", stage: "courtesy", status: "skipped", skip_reason: "already_paid" })], s, ctx).ready, false);
+eq("ready: a stop because the customer asked for time does not", stageReadiness("courtesy", [...many(30), row({ invoice_id: "S", stage: "courtesy", status: "skipped", skip_reason: "customer_asked" })], s, ctx).ready, true);
+eq("ready: a spot-check miss blocks it", stageReadiness("courtesy", many(30), s, { ...ctx, spotMisses: 1 }).ready, false);
+eq("ready: no reminder history blocks it", stageReadiness("courtesy", many(30), s, { ...ctx, historyLoaded: false }).ready, false);
+eq("ready: a stale bank file blocks it", stageReadiness("courtesy", many(30), s, { ...ctx, feedFresh: false }).ready, false);
+eq("ready: sends at another stage do not count", stageReadiness("7-day", many(30), s, ctx).ready, false);
+eq("ready: history loaded from before the tool does not count", stageReadiness("courtesy", many(30, { delivery: "before_tool" }), s, ctx).ready, false);
+eq("ready: 30 reviewed today is too soon", stageReadiness("courtesy", many(30, { sent_at: new Date().toISOString() }), s, ctx).ready, false);
+
+// ---------- 8. File recognition
+eq("upload: bank receipts", detectKind(["payment_id", "received_date", "amount", "method", "payer_name", "memo", "applied_date", "invoice_id"]), "payments");
+eq("upload: invoice ledger", detectKind(["invoice_id", "customer_id", "customer_name", "type", "issue_date", "due_date", "service_period_months", "amount", "currency", "status", "paid_date", "payment_method"]), "invoices");
+eq("upload: support tickets", detectKind(["ticket_id", "created_at", "customer_id", "customer_name", "subject", "body", "status"]), "tickets");
+eq("upload: customers", detectKind(["customer_id", "name", "website", "plan", "status"]), "customers");
+eq("upload: contacts", detectKind(["contact_id", "customer_id", "first_name", "last_name", "email", "role", "status"]), "contacts");
+eq("upload: AR tracker (invoice, date, stage)", detectKind(["Invoice", "Date", "Stage"]), "reminder_history");
+eq("upload: sent-folder export (to, subject, date sent)", detectKind(["To", "Subject", "Date Sent"]), "reminder_history");
+eq("upload: the AR aging export is not mistaken for anything", detectKind(["invoice_id", "customer_id", "customer_name", "plan", "issue_date", "due_date", "amount", "days_past_due", "bucket", "status"]), "invoices");
+eq("upload: contracts are refused, not guessed", detectKind(["customer_id", "term_start", "term_end", "plan", "seats", "price_per_seat_per_month", "platform_fee", "arr"]), null);
+eq("upload: an unrelated file is refused", detectKind(["foo", "bar"]), null);
+eq("upload: the raw bank layout Maya described is refused until its columns are mapped", detectKind(["date", "description", "amount", "reference", "running balance"]), null);
+
+// ---------- 9. Email safety
+const env = { ...process.env };
+delete process.env.RESEND_API_KEY;
+delete process.env.EMAIL_FROM;
+delete process.env.TEST_INBOX;
+eq("email: no service means not ready", emailStatus("test").ready, false);
+process.env.RESEND_API_KEY = "x";
+eq("email: service but no test inbox means not ready", emailStatus("test").ready, false);
+process.env.TEST_INBOX = "t@example.com";
+eq("email: test mode is ready and not live", [emailStatus("test").ready, emailStatus("test").live], [true, false]);
+eq("email: the live setting alone does not make it live", emailStatus("live").live, false);
+process.env.EMAIL_FROM = "ar@example.com";
+eq("email: a sender address alone does not make it live", emailStatus("test").live, false);
+eq("email: live needs both the setting and a sender address", emailStatus("live").live, true);
+process.env = env;
+
+console.log(`\n${passed} passed, ${failures.length} failed`);
+if (failures.length) {
+  console.log(failures.map((f) => ` - ${f}`).join("\n"));
+  process.exit(1);
+}

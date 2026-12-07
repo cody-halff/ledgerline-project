@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { SettingsForm, type SettingField } from "@/components/SettingsForm";
+import { RunNowButton, SettingsForm, type SettingField } from "@/components/SettingsForm";
 import { Shell } from "@/components/Shell";
 import { db } from "@/lib/db";
 import { emailStatus } from "@/lib/email";
@@ -125,7 +125,10 @@ export default async function SettingsPage() {
         Every change is recorded in the <Link href="/audit" className="text-accent hover:underline">audit trail</Link> and the invoices are sorted again. Which stages send automatically is set on the{" "}
         <Link href="/reminders" className="text-accent hover:underline">dunning schedule</Link>.
       </p>
-      <div className="mt-5">
+      <div className="mt-4">
+        <RunNowButton />
+      </div>
+      <div className="mt-4">
         <SettingsForm fields={fields} sections={sections} />
       </div>
       <section className="mt-5 rounded-lg border border-rule bg-surface text-[13px]">

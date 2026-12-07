@@ -123,3 +123,41 @@ export function SettingsForm({ fields, sections }: { fields: SettingField[]; sec
     </form>
   );
 }
+
+/** Starts the daily run now, without waiting for the timer. */
+export function RunNowButton() {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  async function go() {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const res = await fetch("/api/cron", { method: "POST" });
+      const body = await res.json();
+      if (!body.ok) throw new Error(body.error ?? "The run did not finish.");
+      setMessage(
+        `Done: ${body.tickets_read ?? 0} tickets read, ${body.briefs_written ?? 0} briefs written, ${
+          body.batch_held ? `no reminders sent (${String(body.batch_held).replace(/^Held: /, "")})` : `${body.reminders_sent ?? 0} reminders sent, ${body.reminders_waiting ?? 0} still inside their wait`
+        }`,
+      );
+      router.refresh();
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <span className="inline-flex flex-wrap items-center gap-3">
+      <button type="button" onClick={go} disabled={busy} className="h-8 rounded-md border border-rule bg-surface px-3 text-[13px] font-medium disabled:opacity-50">
+        {busy ? "Running…" : "Run it now"}
+      </button>
+      {message && (
+        <span role="status" className="text-[13px] text-muted">
+          {message}
+        </span>
+      )}
+    </span>
+  );
+}

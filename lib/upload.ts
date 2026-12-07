@@ -62,6 +62,14 @@ async function existingIds(table: string, key: string, ids: string[]): Promise<S
   return found;
 }
 
+/**
+ * Keeps only the columns the file actually has (plus the id). A partial export, such as the AR aging
+ * report, then updates what it carries and leaves every other field as it was, instead of blanking it.
+ */
+function onlyPresent<T extends Record<string, unknown>>(rows: T[], present: Set<string>, always: string[]): Record<string, unknown>[] {
+  return rows.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => present.has(k) || always.includes(k))));
+}
+
 async function upsert(table: string, key: string, rows: Record<string, unknown>[]) {
   for (let i = 0; i < rows.length; i += 500) {
     const { error } = await db().from(table).upsert(rows.slice(i, i + 500), { onConflict: key });
@@ -84,6 +92,7 @@ export async function loadFile(text: string) {
   const spec = FILE_KINDS.find((k) => k.kind === kind)!;
   const rows = records.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [norm(k), v]))) as Raw[];
   const supa = db();
+  const present = new Set(Object.keys(rows[0]));
   let added = 0;
   let updated = 0;
   let skipped = 0;
@@ -106,7 +115,7 @@ export async function loadFile(text: string) {
       }
       return m;
     });
-    await upsert("payments", "payment_id", safe);
+    await upsert("payments", "payment_id", onlyPresent(safe, present, ["payment_id", ...(kept ? ["invoice_id"] : [])]));
     added = safe.filter((m) => !have.has(m.payment_id)).length;
     updated = safe.length - added;
     latest = safe.reduce<string | null>((a, m) => (!a || m.received_date > a ? m.received_date : a), null);
@@ -128,7 +137,7 @@ export async function loadFile(text: string) {
       }
       return m;
     });
-    await upsert("invoices", "invoice_id", safe);
+    await upsert("invoices", "invoice_id", onlyPresent(safe, present, ["invoice_id", ...(kept ? ["status", "paid_date"] : [])]));
     added = safe.filter((m) => !have.has(m.invoice_id)).length;
     updated = safe.length - added;
     latest = safe.reduce<string | null>((a, m) => (!a || m.issue_date > a ? m.issue_date : a), null);
@@ -137,7 +146,7 @@ export async function loadFile(text: string) {
     const mapped = rows.filter((r) => r.ticket_id).map(toTicket);
     skipped = rows.length - mapped.length;
     const have = await existingIds("tickets", "ticket_id", mapped.map((m) => m.ticket_id));
-    await upsert("tickets", "ticket_id", mapped);
+    await upsert("tickets", "ticket_id", onlyPresent(mapped, present, ["ticket_id"]));
     added = mapped.filter((m) => !have.has(m.ticket_id)).length;
     updated = mapped.length - added;
     latest = mapped.reduce<string | null>((a, m) => (!a || String(m.created_at) > a ? String(m.created_at).slice(0, 10) : a), null);
@@ -146,14 +155,14 @@ export async function loadFile(text: string) {
     const mapped = rows.filter((r) => r.customer_id).map(toCustomer);
     skipped = rows.length - mapped.length;
     const have = await existingIds("customers", "customer_id", mapped.map((m) => m.customer_id));
-    await upsert("customers", "customer_id", mapped);
+    await upsert("customers", "customer_id", onlyPresent(mapped, present, ["customer_id"]));
     added = mapped.filter((m) => !have.has(m.customer_id)).length;
     updated = mapped.length - added;
   } else if (kind === "contacts") {
     const mapped = rows.filter((r) => r.contact_id).map(toContact);
     skipped = rows.length - mapped.length;
     const have = await existingIds("contacts", "contact_id", mapped.map((m) => m.contact_id));
-    await upsert("contacts", "contact_id", mapped);
+    await upsert("contacts", "contact_id", onlyPresent(mapped, present, ["contact_id"]));
     added = mapped.filter((m) => !have.has(m.contact_id)).length;
     updated = mapped.length - added;
   } else {
