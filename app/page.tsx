@@ -178,7 +178,7 @@ export default async function StatusPage() {
                   note={`ARR of ${usd(s.topAccountThreshold)} or more.`}
                 />
                 <Fact
-                  term="Reminders drafted, waiting for approval"
+                  term="Reminders due, each needing approval"
                   value={String((s.toApprove ?? 0) + s.personRead)}
                   note={`${s.personRead} of them for a top account, a final notice or the VP Finance.`}
                 />
@@ -193,8 +193,13 @@ export default async function StatusPage() {
               <p className="font-serif text-2xl leading-snug">120 wrong reminders a year, against none.</p>
               <p className="mt-2 text-sm text-muted">
                 A tool reading only QuickBooks status would have sent 120 reminders for invoices already paid in
-                the last 12 months. This payment check, tested on all 2,559 wire, ACH and cheque receipts since
-                2022, let none through and sent 67 unclear ones to a person.
+                the last 12 months. This payment check, replayed on all 2,559 wire, ACH and cheque receipts since
+                2022, held every one.
+              </p>
+              <p className="mt-2 text-sm text-muted">
+                With the bank lines deliberately degraded (cut-off names, typos, blank memos, short payments) it
+                held 99.7%, never proposed a wrong invoice, and sent about one receipt in four to a person. The 7
+                it missed were half-payments from a payer it could not recognise.
               </p>
             </div>
             <div>

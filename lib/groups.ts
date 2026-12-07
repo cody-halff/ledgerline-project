@@ -17,13 +17,13 @@ export const GROUP_STYLE: Record<Group, { bg: string; text: string; label: strin
     bg: "bg-chase",
     text: "text-chase",
     label: "Clear to chase",
-    next: "Reminder drafted. Approve to send.",
+    next: "Reminder due. Approved before it sends.",
   },
   needs_person: {
     bg: "bg-person",
     text: "text-person",
     label: "Needs a person",
-    next: "Draft waits for someone to read it.",
+    next: "A person reads it before it sends.",
   },
   failed_card: {
     bg: "bg-card",
