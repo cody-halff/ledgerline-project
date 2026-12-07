@@ -121,4 +121,5 @@ export type Settings = {
   paid_hold_days: { wire: number; ach: number; check: number };
   dispute_clock_days: number;
   hold_lookback_days: number;
+  review_threshold: number;
 };

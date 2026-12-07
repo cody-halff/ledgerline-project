@@ -13,6 +13,8 @@ export const DEFAULT_SETTINGS: Settings = {
   paid_hold_days: { wire: 5, ach: 5, check: 10 },
   dispute_clock_days: 3,
   hold_lookback_days: 90,
+  // A person checks every AI read that holds this much or more. Lower it to check more, raise it as trust builds.
+  review_threshold: 5000,
 };
 
 export const SETTING_META: Record<keyof Settings, { label: string; description: string }> = {
@@ -60,5 +62,9 @@ export const SETTING_META: Record<keyof Settings, { label: string; description: 
   hold_lookback_days: {
     label: "Complaint look-back",
     description: "How far back a legal, regulator, chargeback or cancellation ticket keeps an account on hold.",
+  },
+  review_threshold: {
+    label: "Value above which a person checks the AI Reader",
+    description: "A ticket read that holds invoices worth this much or more is confirmed or corrected by a person.",
   },
 };

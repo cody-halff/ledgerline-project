@@ -20,6 +20,8 @@ export type RunSummary = {
   ruleReads: number;
   aiReads: number;
   readComparison?: { both: string[]; aiOnly: string[]; ruleOnly: string[] };
+  reader?: { tag: string; stale: number };
+  review?: { threshold: number; toReview: number; toReviewAmount: number; confirmed: number; rejected: number };
   topAccountSentUnread: number;
 };
 

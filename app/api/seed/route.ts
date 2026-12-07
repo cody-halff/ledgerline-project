@@ -17,6 +17,9 @@ export async function POST() {
   try {
     const { error } = await db().rpc("reset_all");
     if (error) throw new Error(error.message);
+    // A reload is a clean slate for the demo, so the team's reviews of the reader go too.
+    const cleared = await db().from("read_reviews").delete().neq("ticket_id", "");
+    if (cleared.error) throw new Error(cleared.error.message);
     const [customers, contacts, contracts, invoices, payments, tickets] = await Promise.all([
       insertChunks("customers", loadCustomers()),
       insertChunks("contacts", loadContacts()),

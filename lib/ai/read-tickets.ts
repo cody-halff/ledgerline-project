@@ -3,6 +3,27 @@ import type { Invoice, Ticket, TicketRead } from "../types";
 
 export const READ_MODEL = process.env.ANTHROPIC_MODEL ?? "claude-sonnet-5-5";
 
+/**
+ * Raise this whenever the instruction below changes. Every stored read carries the tag it was made
+ * with, and a read with an older tag is redone on the next refresh, so nobody has to remember to re-run it.
+ */
+export const READER_VERSION = 2;
+export const readerTag = () => `${READ_MODEL} / instruction v${READER_VERSION}`;
+
+/** A read the finance team overruled. Shown to the reader as a worked example on later reads. */
+export type Correction = { subject: string; body: string; flagged_as: string; note: string | null };
+
+function systemWith(corrections: Correction[]): string {
+  if (corrections.length === 0) return SYSTEM;
+  const examples = corrections
+    .map(
+      (c) =>
+        `<correction>\nTicket subject: ${c.subject}\nTicket: ${c.body}\nYou flagged it as: ${c.flagged_as}\nFinance decided: not a reason to hold the invoice.${c.note ? `\nTheir reason: ${c.note}` : ""}\n</correction>`,
+    )
+    .join("\n");
+  return `${SYSTEM}\n\nLedgerline's finance team has reviewed some of your earlier reads and overruled these. Apply the same judgement to tickets like them.\n${examples}`;
+}
+
 const SYSTEM = `You read customer support tickets for the finance team at Ledgerline, a company that sells billing software to professional services firms (consultancies, law firms, architects, agencies, accountants).
 
 Finance chases Ledgerline's own unpaid invoices. Before chasing, they need to know whether the customer is contesting what Ledgerline billed them, and whether the account has an escalation that means nobody should chase at all. They cannot see the support system, so you are their eyes.
@@ -101,6 +122,7 @@ async function readBatch(
   client: Anthropic,
   tickets: Ticket[],
   openByCustomer: Map<string, Invoice[]>,
+  system: string,
 ): Promise<{ reads: TicketRead[]; usage: ReadUsage }> {
   const blocks = tickets
     .map((t) => {
@@ -115,7 +137,7 @@ async function readBatch(
   const res = await client.messages.create({
     model: READ_MODEL,
     max_tokens: 6000,
-    system: SYSTEM,
+    system,
     output_config: { format: { type: "json_schema", schema: READ_SCHEMA as unknown as Record<string, unknown> } },
     messages: [{ role: "user", content: `Read these ${tickets.length} tickets and record one reading for each.\n\n${blocks}` }],
   });
@@ -160,7 +182,7 @@ async function readBatch(
         hold_flags: Array.isArray(r.hold_flags) ? r.hold_flags : [],
         trigger_sentence: quote,
         source: "ai" as const,
-        model: READ_MODEL,
+        model: readerTag(),
       };
     });
 
@@ -174,11 +196,12 @@ async function readBatch(
 export async function readTickets(
   tickets: Ticket[],
   openInvoices: Invoice[],
-  options: { batchSize?: number; concurrency?: number } = {},
+  options: { batchSize?: number; concurrency?: number; corrections?: Correction[] } = {},
 ): Promise<{ reads: TicketRead[]; usage: ReadUsage; errors: string[] }> {
   const client = new Anthropic();
   const batchSize = options.batchSize ?? 10;
   const concurrency = options.concurrency ?? 6;
+  const system = systemWith(options.corrections ?? []);
   const openByCustomer = new Map<string, Invoice[]>();
   for (const i of openInvoices) openByCustomer.set(i.customer_id, [...(openByCustomer.get(i.customer_id) ?? []), i]);
 
@@ -189,7 +212,7 @@ export async function readTickets(
   const usage: ReadUsage = { input_tokens: 0, output_tokens: 0, calls: 0 };
   const errors: string[] = [];
   for (let i = 0; i < batches.length; i += concurrency) {
-    const settled = await Promise.allSettled(batches.slice(i, i + concurrency).map((b) => readBatch(client, b, openByCustomer)));
+    const settled = await Promise.allSettled(batches.slice(i, i + concurrency).map((b) => readBatch(client, b, openByCustomer, system)));
     for (const s of settled) {
       if (s.status === "fulfilled") {
         reads.push(...s.value.reads);

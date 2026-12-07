@@ -3,6 +3,7 @@ import { DEFAULT_SETTINGS, SETTING_META } from "./settings";
 import { runEngine } from "./engine/sort";
 import { summarise } from "./engine/summary";
 import { readTicketByRule } from "./engine/tickets";
+import { readerTag } from "./ai/read-tickets";
 import type { Contact, Customer, Invoice, Payment, Settings, Ticket, TicketRead } from "./types";
 
 export async function getSettings(): Promise<Settings> {
@@ -95,7 +96,22 @@ export async function executeRun() {
         supa.from("ticket_reads").select("*").eq("source", "ai").order("ticket_id").range(from, to),
       )
     : [];
-  const aiById = new Map(stored.map((r) => [r.ticket_id, { ...r, hold_flags: r.hold_flags ?? [] }]));
+  // A person's review of a read outranks the read. "Rejected" means: not a reason to hold an invoice.
+  const { data: reviewRows, error: revErr } = await supa.from("read_reviews").select("ticket_id,verdict");
+  if (revErr) throw new Error(revErr.message);
+  const verdictByTicket = new Map((reviewRows ?? []).map((r) => [r.ticket_id as string, r.verdict as "confirmed" | "rejected"]));
+  const aiById = new Map(
+    stored.map((r) => {
+      const overruled = verdictByTicket.get(r.ticket_id) === "rejected";
+      return [
+        r.ticket_id,
+        overruled
+          ? { ...r, is_dispute: false, withholding: false, is_complaint: false, hold_flags: [] as string[] }
+          : { ...r, hold_flags: r.hold_flags ?? [] },
+      ];
+    }),
+  );
+  const staleReads = stored.filter((r) => r.model !== readerTag()).length;
   const ruleReads = tickets
     .filter((t) => !aiById.has(t.ticket_id))
     .map(readTicketByRule)
@@ -118,6 +134,33 @@ export async function executeRun() {
 
   const out = runEngine({ settings, openInvoices, customers, contacts, unappliedPayments, tickets, ticketReads });
   const summary = summarise(out.states);
+
+  // Which holds a person should check: every ticket read holding invoices worth the review value or more.
+  const heldByTicket = new Map<string, number>();
+  const ticketHolds = out.states.filter((s) => (s.grp === "disputed" || s.grp === "on_hold") && Array.isArray(s.detail.ticket_ids));
+  for (const s of ticketHolds) {
+    for (const tid of s.detail.ticket_ids as string[]) {
+      heldByTicket.set(tid, (heldByTicket.get(tid) ?? 0) + Number(s.detail.amount ?? 0));
+    }
+  }
+  const needsReview = (tid: string) =>
+    (heldByTicket.get(tid) ?? 0) >= settings.review_threshold && !verdictByTicket.has(tid);
+  const review = { threshold: settings.review_threshold, toReview: 0, toReviewAmount: 0, confirmed: 0, rejected: 0 };
+  for (const [tid, amount] of heldByTicket) {
+    if (needsReview(tid)) {
+      review.toReview += 1;
+      review.toReviewAmount += amount;
+    }
+  }
+  for (const v of verdictByTicket.values()) review[v] += 1;
+  for (const s of ticketHolds) {
+    const ids = s.detail.ticket_ids as string[];
+    s.detail.review = ids.some(needsReview)
+      ? "To review"
+      : ids.some((t) => verdictByTicket.get(t) === "confirmed")
+        ? "Confirmed by a person"
+        : "Below review value";
+  }
 
   // Write results.
   const del1 = await supa.from("invoice_state").delete().neq("invoice_id", "");
@@ -160,6 +203,8 @@ export async function executeRun() {
     ruleReads: ruleReads.length,
     aiReads: tickets.filter((t) => aiById.has(t.ticket_id)).length,
     readComparison: comparison,
+    reader: { tag: readerTag(), stale: staleReads },
+    review,
     topAccountSentUnread: 0,
   };
   await supa.from("events").insert({

@@ -6,6 +6,7 @@ import { RULES } from "@/lib/engine/rules";
 import { pct, shortDate, usd } from "@/lib/format";
 import { GROUP_ORDER, GROUP_STYLE, STRIP_ORDER } from "@/lib/groups";
 import { getLatestRun, type LatestRun } from "@/lib/read";
+import { getReaderStats } from "@/lib/reader";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +28,8 @@ export default async function OverviewPage() {
   } catch (e) {
     problem = e instanceof Error ? e.message : String(e);
   }
+
+  const reader = run ? await getReaderStats().catch(() => null) : null;
 
   if (!run) {
     return (
@@ -176,15 +179,36 @@ export default async function OverviewPage() {
               />
               <Fact term="Receipts not applied" value={`${s.unappliedPayments} (${usd(s.unappliedAmount)})`} note={`Holding ${g.cash_to_apply.count} invoices`} />
               <Fact
-                term="Tickets read"
-                value={String(s.ticketsRead)}
-                note={s.aiReads > 0 ? `${s.aiReads} by AI${s.aiReads < s.ticketsRead ? `, ${s.ticketsRead - s.aiReads} by keyword rule only` : ""}` : `${s.ruleReads} flagged by keyword rule, AI read not yet run`}
+                term="Collections Desk AI Reader"
+                value={`${s.aiReads - (s.reader?.stale ?? 0)} of ${s.ticketsRead} tickets`}
+                note={
+                  s.aiReads === 0
+                    ? "Not run yet: keyword rules only"
+                    : s.reader?.stale
+                      ? `${s.reader.stale} waiting for a re-read under the new instruction`
+                      : `Runs on every refresh, ${s.reader?.tag.split(" / ")[1] ?? ""}`
+                }
+                warn={s.aiReads === 0 || Boolean(s.reader?.stale)}
               />
               {s.readComparison && s.aiReads > 0 && (
                 <Fact
-                  term="AI read against keyword rules"
+                  term="Reader against keyword rules"
                   value={`${s.readComparison.aiOnly.length} added, ${s.readComparison.ruleOnly.length} rejected`}
                   note={`${s.readComparison.both.length} agreed`}
+                />
+              )}
+              {reader && reader.reread > 0 && (
+                <Fact
+                  term="Re-read under the new instruction"
+                  value={`${reader.changed.length} of ${reader.reread} changed`}
+                  note={reader.changed.length ? reader.changed.map((c) => c.ticket_id).slice(0, 6).join(", ") : undefined}
+                />
+              )}
+              {s.review && (
+                <Fact
+                  term="Reader holds for a person to check"
+                  value={`${s.review.toReview} (${usd(s.review.toReviewAmount)})`}
+                  note={`Holding ${usd(s.review.threshold)} or more. ${s.review.confirmed} confirmed, ${s.review.rejected} overruled so far`}
                 />
               )}
               <Fact term="Top accounts" value={String(s.topAccounts)} note={`ARR ${usd(s.topAccountThreshold)} or more`} />

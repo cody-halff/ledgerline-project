@@ -67,6 +67,15 @@ create table public.ticket_reads (
   trigger_sentence text, source text not null default 'rule', model text,
   read_at timestamptz not null default now()
 );
+-- A person's check of one AI read. "rejected" releases the hold and becomes an example for the reader.
+create table public.read_reviews (
+  ticket_id text primary key,
+  verdict text not null check (verdict in ('confirmed','rejected')),
+  note text, reviewer text not null default 'AR Specialist',
+  reviewed_at timestamptz not null default now(),
+  read_snapshot jsonb not null default '{}'::jsonb
+);
+alter table public.read_reviews enable row level security;
 create table public.events (
   id bigint generated always as identity primary key, at timestamptz not null default now(),
   run_id bigint, invoice_id text, customer_id text, actor text not null default 'tool',

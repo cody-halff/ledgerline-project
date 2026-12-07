@@ -49,6 +49,8 @@ export function Shell({
               groups?.[g].count,
             ),
           )}
+          <p className="hidden px-2.5 pt-4 pb-1 text-[12px] text-muted md:block">Checks</p>
+          {item("/review", "review", "AI Reader checks", run?.summary.review?.toReview)}
           <p className="hidden px-2.5 pt-4 pb-1 text-[12px] text-muted md:block">Records</p>
           {item("/source", "source", "Source data")}
         </nav>
