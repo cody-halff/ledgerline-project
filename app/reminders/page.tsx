@@ -134,7 +134,7 @@ export default async function RemindersPage(props: { searchParams: Promise<{ inv
   const sent = rows.filter((r) => r.status === "sent");
   const edited = sent.filter((r) => r.edited).length;
 
-  const email = emailStatus();
+  const email = emailStatus(settings.email_mode);
   const maskedInbox = email.testInbox ? email.testInbox.replace(/^(.).*(@.*)$/, "$1…$2") : null;
   const WHEN: Record<ReminderStage, string> = {
     courtesy: `${-settings.stage_days.courtesy} days before due`,
@@ -179,7 +179,7 @@ export default async function RemindersPage(props: { searchParams: Promise<{ inv
         />
       </section>
       <div className="mt-6">
-        <DunningPanel stages={stages} email={{ connected: email.connected, live: email.live, inbox: maskedInbox }} queued={queued} blocked={blocked} />
+        <DunningPanel stages={stages} email={{ connected: email.connected, live: email.live, inbox: maskedInbox }} queued={queued} blocked={blocked} waitHours={settings.auto_send_wait_hours} />
       </div>
       <div className="mt-6">
         <ReminderList items={items} openId={invoice ?? null} canSend={email.ready} sendLabel={email.live ? "Send" : "Send to the test inbox"} />

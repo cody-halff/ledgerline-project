@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { executeRun } from "@/lib/run";
 import { SETTING_META } from "@/lib/settings";
+import type { Settings } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -8,25 +9,70 @@ export const maxDuration = 120;
 /** Stages that may ever send without a person. The second and final reminders are never on this list. */
 const CAN_BE_AUTOMATIC = ["courtesy", "7-day"];
 
-/** Changes which reminder stages send without review, then sorts again so every invoice reflects it. */
-export async function POST(request: Request) {
-  try {
-    const body = (await request.json()) as { auto_send_stages?: unknown };
-    if (!Array.isArray(body.auto_send_stages)) throw new Error("Say which stages send without review.");
-    const stages = [...new Set(body.auto_send_stages.map(String))];
+const whole = (min: number, max: number) => (v: unknown) => {
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < min || n > max) throw new Error(`Enter a number between ${min} and ${max}.`);
+  return Math.round(n);
+};
+const oneOf = (options: string[]) => (v: unknown) => {
+  if (!options.includes(String(v))) throw new Error(`Choose one of: ${options.join(", ")}.`);
+  return String(v);
+};
+
+/** The settings a person can change in the app, each with its own check. Anything else is refused. */
+const EDITABLE: Partial<Record<keyof Settings, (v: unknown) => unknown>> = {
+  auto_send_stages: (v) => {
+    if (!Array.isArray(v)) throw new Error("Say which stages send without review.");
+    const stages = [...new Set(v.map(String))];
     const refused = stages.filter((s) => !CAN_BE_AUTOMATIC.includes(s));
     if (refused.length) throw new Error(`These stages are always reviewed by a person: ${refused.join(", ")}.`);
-    const supa = db();
-    const up = await supa.from("settings").upsert({
-      key: "auto_send_stages",
-      value: stages,
-      label: SETTING_META.auto_send_stages.label,
-      description: SETTING_META.auto_send_stages.description,
+    return stages;
+  },
+  daily_run: oneOf(["every_day", "weekdays", "off"]),
+  email_mode: (v) => {
+    const mode = oneOf(["test", "live"])(v);
+    if (mode === "live" && !process.env.EMAIL_FROM) {
+      throw new Error("Live delivery needs a sender address on a verified domain first (EMAIL_FROM in the hosting settings).");
+    }
+    return mode;
+  },
+  auto_send_wait_hours: whole(0, 72),
+  review_threshold: whole(0, 1_000_000),
+  credit_approval_limit: whole(0, 1_000_000),
+  dispute_clock_days: whole(1, 30),
+  top_account_count: whole(0, 500),
+  escalate_after_days: whole(30, 365),
+  hold_lookback_days: whole(7, 365),
+  sender_name: (v) => {
+    const name = String(v ?? "").trim().slice(0, 60);
+    if (!name) throw new Error("Enter a name.");
+    return name;
+  },
+};
+
+/** Changes one or more settings, records who changed what, then sorts again so every invoice reflects it. */
+export async function POST(request: Request) {
+  try {
+    const body = (await request.json()) as { auto_send_stages?: unknown; changes?: Record<string, unknown> };
+    const changes: Record<string, unknown> = { ...(body.changes ?? {}) };
+    if (body.auto_send_stages !== undefined) changes.auto_send_stages = body.auto_send_stages;
+    const keys = Object.keys(changes) as (keyof Settings)[];
+    if (keys.length === 0) throw new Error("Nothing to change.");
+    const rows = keys.map((key) => {
+      const check = EDITABLE[key];
+      if (!check) throw new Error(`${key} cannot be changed here.`);
+      return { key, value: check(changes[key]), label: SETTING_META[key].label, description: SETTING_META[key].description };
     });
+    const supa = db();
+    const up = await supa.from("settings").upsert(rows);
     if (up.error) throw new Error(up.error.message);
-    await supa.from("events").insert({ actor: "AR Specialist", action: "auto_send_stages_changed", detail: { stages } });
+    await supa.from("events").insert({
+      actor: "AR Specialist",
+      action: "settings_changed",
+      detail: Object.fromEntries(rows.map((r) => [r.key, r.value])),
+    });
     await executeRun();
-    return Response.json({ ok: true, auto_send_stages: stages });
+    return Response.json({ ok: true, changed: Object.fromEntries(rows.map((r) => [r.key, r.value])) });
   } catch (e) {
     return Response.json({ ok: false, error: e instanceof Error ? e.message : String(e) }, { status: 400 });
   }

@@ -51,9 +51,18 @@ export function Shell({
           )}
           <p className="hidden px-2.5 pt-4 pb-1 text-[12px] text-muted md:block">To do</p>
           {item("/reminders", "reminders", "Reminders to send", run?.summary.reminders?.toSend)}
+          {item(
+            "/disputes",
+            "disputes",
+            "Disputes to decide",
+            run?.summary.disputes ? run.summary.disputes.toDecide + run.summary.disputes.toApprove + run.summary.disputes.toReissue : undefined,
+          )}
+          {item("/group/cash_to_apply", "cash", "Receipts to apply", run?.summary.unappliedPayments)}
           {item("/review", "review", "AI Reader checks", run?.summary.review?.toReview)}
           <p className="hidden px-2.5 pt-4 pb-1 text-[12px] text-muted md:block">Records</p>
           {item("/source", "source", "Source data")}
+          {item("/audit", "audit", "Audit trail")}
+          {item("/settings", "settings", "Settings")}
         </nav>
       </aside>
       <main className="min-w-0 flex-1 px-5 py-6 md:px-8">{children}</main>

@@ -1,7 +1,30 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
+
+const STORE = "ledgerline.reminder-edits.v1";
+type Saved = Record<string, { subject: string; body: string }>;
+function loadSaved(): Saved {
+  try {
+    return JSON.parse(window.localStorage.getItem(STORE) ?? "{}") as Saved;
+  } catch {
+    return {};
+  }
+}
+function writeSaved(saved: Saved) {
+  try {
+    window.localStorage.setItem(STORE, JSON.stringify(saved));
+  } catch {
+    // Storage can be unavailable (private windows). The edit then lasts until the page is reloaded.
+  }
+}
+function remember(id: string, value: { subject: string; body: string } | null) {
+  const saved = loadSaved();
+  if (value) saved[id] = value;
+  else delete saved[id];
+  writeSaved(saved);
+}
 
 type Tone = { ok: boolean; concerns: { quote: string; why: string }[] };
 
@@ -69,8 +92,29 @@ export function ReminderList({
   // Set when the Email button opened the row, so the message box takes the cursor.
   const [compose, setCompose] = useState<string | null>(null);
 
+  // Bring back edits that were typed but not sent, after the first paint so server and browser agree.
+  useEffect(() => {
+    const saved = loadSaved();
+    const restored: Record<string, Edit> = {};
+    for (const i of items) {
+      const s = saved[i.invoice_id];
+      if (s && i.status === "to_send" && (s.subject !== i.subject || s.body !== i.body)) {
+        restored[i.invoice_id] = { subject: s.subject, body: s.body, tone: null, checkedFor: null, opened: false };
+      }
+    }
+    if (Object.keys(restored).length) setEdits((e) => ({ ...restored, ...e }));
+    // Only on first load: later changes are written as they are typed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const editOf = (i: ReminderItem): Edit => edits[i.invoice_id] ?? { subject: i.subject, body: i.body, tone: null, checkedFor: null, opened: false };
-  const patch = (i: ReminderItem, change: Partial<Edit>) => setEdits((e) => ({ ...e, [i.invoice_id]: { ...editOf(i), ...change } }));
+  const patch = (i: ReminderItem, change: Partial<Edit>) => {
+    const next = { ...editOf(i), ...change };
+    setEdits((e) => ({ ...e, [i.invoice_id]: next }));
+    if (change.subject !== undefined || change.body !== undefined) {
+      remember(i.invoice_id, next.subject === i.subject && next.body === i.body ? null : { subject: next.subject, body: next.body });
+    }
+  };
 
   async function post(payload: Record<string, unknown>) {
     const res = await fetch("/api/reminder", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
@@ -114,6 +158,7 @@ export function ReminderList({
     try {
       const r = await post({ action: "send", invoice_id: i.invoice_id, subject: e.subject, body: e.body, force });
       if (r.sent) {
+        remember(i.invoice_id, null);
         setOpen(null);
         router.refresh();
       } else {
@@ -132,6 +177,7 @@ export function ReminderList({
     setError(null);
     try {
       await post({ action, invoice_id: i.invoice_id, subject: e.subject, body: e.body, tone: e.tone });
+      if (action !== "undo") remember(i.invoice_id, null);
       setOpen(null);
       router.refresh();
     } catch (err) {
@@ -354,8 +400,8 @@ export function ReminderList({
                               </div>
                               <p className={`mt-2 pl-[5.25rem] text-[12px] text-muted ${i.status !== "to_send" ? "hidden" : ""}`}>
                                 {canSend
-                                  ? "Send goes through the email service and is recorded here. Open in my email uses your own mail program instead."
-                                  : "Opens your mail program with this wording. You send it from there, then mark it sent here."}
+                                  ? "Edits are kept in this browser until the reminder is sent. Send goes through the email service and is recorded here. Open in my email uses your own mail program instead."
+                                  : "Edits are kept in this browser until the reminder is sent. Opens your mail program with this wording. You send it from there, then mark it sent here."}
                               </p>
                             </div>
 

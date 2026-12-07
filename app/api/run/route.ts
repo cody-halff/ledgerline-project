@@ -1,4 +1,6 @@
 import { readPendingTickets } from "@/lib/reader";
+import { prepareBriefs } from "@/lib/disputes";
+import { getStates } from "@/lib/read";
 import { executeRun } from "@/lib/run";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +22,15 @@ export async function POST() {
       reading = { read: 0, remaining: 0, error: e instanceof Error ? e.message : String(e) };
     }
     const run = await executeRun();
-    return Response.json({ ok: true, run, reading });
+    // Each disputed invoice gets a brief for its account manager. A failure here does not undo the sort.
+    let briefs: { written: number; error?: string } = { written: 0 };
+    try {
+      const b = await prepareBriefs(await getStates());
+      briefs = { written: b.written, error: b.errors?.[0] };
+    } catch (e) {
+      briefs = { written: 0, error: e instanceof Error ? e.message : String(e) };
+    }
+    return Response.json({ ok: true, run, reading, briefs });
   } catch (e) {
     return Response.json({ ok: false, error: e instanceof Error ? e.message : String(e) }, { status: 500 });
   }

@@ -22,11 +22,13 @@ export function DunningPanel({
   email,
   queued,
   blocked,
+  waitHours,
 }: {
   stages: DunningStage[];
   email: { connected: boolean; live: boolean; inbox: string | null };
   queued: number;
   blocked: string | null;
+  waitHours: number;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
@@ -70,7 +72,7 @@ export function DunningPanel({
   const service = !email.connected
     ? "No email service connected. Drafts open in your own mail program, and automatic sending cannot run."
     : email.live
-      ? "Email service connected and live. Messages go to customers."
+      ? "Email service connected and LIVE. Messages go to customers."
       : `Email service connected in test mode. Every message goes to ${email.inbox ?? "the test inbox"}, never to a customer.`;
 
   return (
@@ -148,8 +150,8 @@ export function DunningPanel({
               <>
                 <span className="font-semibold">{queued} queued to send automatically.</span>{" "}
                 <span className="text-muted">
-                  Template wording only, no hold, not a top account, current contact. Take one out with Don&apos;t send. A timer would run this batch each
-                  afternoon; for now a person starts it.
+                  Template wording only, no hold, not a top account, current contact. The daily run sends each one after it has waited {waitHours} hours in
+                  the queue; take one out before then with Don&apos;t send. The button sends them all now.
                 </span>
               </>
             )}

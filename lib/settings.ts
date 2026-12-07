@@ -18,6 +18,12 @@ export const DEFAULT_SETTINGS: Settings = {
   sender_name: "Priya",
   // Made up: the data room has no payment links. Replace with the real hosted-invoice address.
   payment_link_base: "https://pay.ledgerline.example/",
+  // The timer fires once a day at 11:00 UTC (5am Central in winter). This says on which days it does the work.
+  daily_run: "every_day",
+  // Test: every message is redirected to the test inbox. Live: messages go to the contact on the invoice.
+  email_mode: "test",
+  // An automatic reminder waits this long in the queue before the daily run sends it, so a person can pull it.
+  auto_send_wait_hours: 20,
 };
 
 export const SETTING_META: Record<keyof Settings, { label: string; description: string }> = {
@@ -77,5 +83,17 @@ export const SETTING_META: Record<keyof Settings, { label: string; description: 
   payment_link_base: {
     label: "Payment link address",
     description: "The invoice number is added to the end. A placeholder until the real hosted-invoice address is known.",
+  },
+  daily_run: {
+    label: "Daily run",
+    description: "Reads new tickets, sorts every open invoice, writes dispute briefs and sends the automatic reminders. 5am Central.",
+  },
+  email_mode: {
+    label: "Email delivery",
+    description: "Test sends everything to the test inbox. Live sends to the billing contact and needs a verified sender address.",
+  },
+  auto_send_wait_hours: {
+    label: "Wait before an automatic reminder sends",
+    description: "Hours a reminder sits in the queue before the daily run sends it, so a person can take it out.",
   },
 };

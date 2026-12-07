@@ -1,4 +1,5 @@
 import { checkTone } from "@/lib/ai/tone";
+import { sendAutomaticBatch } from "@/lib/batch";
 import { sendEmail } from "@/lib/email";
 import { db } from "@/lib/db";
 import { getLatestRun, getStates } from "@/lib/read";
@@ -46,63 +47,9 @@ export async function POST(request: Request) {
     };
 
     if (action === "send_batch") {
-      const run = await getLatestRun();
-      if (!run) throw new Error("Nothing has been sorted yet.");
-      // The same gates as the sort, checked again at the moment of sending.
-      if (run.feed_date === null || run.feed_date < run.as_of) throw new Error("Held: the bank file is not up to date, so nothing sends on its own.");
-      if (run.summary.reader?.stale) throw new Error("Held: some tickets are waiting to be re-read. Refresh first.");
-      const done = new Set((await getReminderRows()).map((r) => `${r.invoice_id}|${r.stage}`));
-      const batch = due.filter(
-        ({ state, draft }) =>
-          state.grp === "clear_to_chase" &&
-          state.detail.auto_send === true &&
-          !state.top_account &&
-          Boolean(draft.to_email) &&
-          !draft.caution &&
-          !done.has(`${draft.invoice_id}|${draft.stage}`),
-      );
-      const stamp = new Date().toISOString().slice(0, 16);
-      let sent = 0;
-      let failure: string | null = null;
-      for (const { state, draft } of batch) {
-        try {
-          const r = await sendEmail({ to: draft.to_email as string, subject: draft.subject, body: draft.body, key: `reminder-${draft.invoice_id}-${draft.stage}-${stamp}` });
-          const up = await supa.from("reminders").upsert(
-            {
-              invoice_id: draft.invoice_id,
-              stage: draft.stage,
-              status: "sent",
-              to_name: draft.to_name,
-              to_email: draft.to_email,
-              subject: draft.subject,
-              body: draft.body,
-              edited: false,
-              sent_by: "Tool",
-              delivery: r.redirected ? "tool_test" : "tool",
-              provider_id: r.id,
-              delivered_to: r.deliveredTo,
-              automatic: true,
-              sent_at: new Date().toISOString(),
-            },
-            { onConflict: "invoice_id,stage" },
-          );
-          if (up.error) throw new Error(up.error.message);
-          await supa.from("events").insert({
-            invoice_id: draft.invoice_id,
-            customer_id: state.customer_id,
-            actor: "tool",
-            action: "reminder_sent_automatically",
-            detail: { stage: draft.stage, to: draft.to_email, delivered_to: r.deliveredTo, redirected: r.redirected, provider_id: r.id },
-          });
-          sent += 1;
-          await new Promise((resolve) => setTimeout(resolve, 600));
-        } catch (e) {
-          failure = e instanceof Error ? e.message : String(e);
-          break;
-        }
-      }
-      if (sent === 0 && failure) throw new Error(failure);
-      return finish({ sent, queued: batch.length, stopped: failure });
+      // A person pressed the button, so the one-day wait that the daily run observes does not apply.
+      const r = await sendAutomaticBatch({ respectWait: false, actor: "AR Specialist" });
+      return finish({ sent: r.sent, queued: r.queued, stopped: r.stopped });
     }
     const found = due.find((d) => d.draft.invoice_id === invoiceId);
     if (!found) throw new Error(`No reminder is due on ${invoiceId}. It may have been paid, disputed or put on hold since the page loaded.`);
@@ -150,6 +97,7 @@ export async function POST(request: Request) {
         subject,
         body: text,
         key: `reminder-${draft.invoice_id}-${draft.stage}-${new Date().toISOString().slice(0, 16)}`,
+        mode: settings.email_mode,
       });
       const up = await supa.from("reminders").upsert(
         {

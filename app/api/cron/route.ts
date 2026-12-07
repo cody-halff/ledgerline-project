@@ -1,0 +1,64 @@
+import { sendAutomaticBatch } from "@/lib/batch";
+import { db } from "@/lib/db";
+import { prepareBriefs } from "@/lib/disputes";
+import { getStates } from "@/lib/read";
+import { readPendingTickets } from "@/lib/reader";
+import { executeRun, getSettings } from "@/lib/run";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 300;
+
+/**
+ * The daily run. Vercel's timer calls this once a day (see vercel.json); the Daily run setting decides
+ * whether it does the work that day. In order: read new tickets, sort every open invoice, write dispute
+ * briefs, send the automatic reminders that have waited their day.
+ */
+export async function GET(request: Request) {
+  const secret = process.env.CRON_SECRET;
+  const fromTimer = (request.headers.get("user-agent") ?? "").includes("vercel-cron");
+  if (secret ? request.headers.get("authorization") !== `Bearer ${secret}` : !fromTimer) {
+    return new Response("Unauthorized", { status: 401 });
+  }
+  const supa = db();
+  const settings = await getSettings();
+  const day = new Date().getUTCDay();
+  if (settings.daily_run === "off" || (settings.daily_run === "weekdays" && (day === 0 || day === 6))) {
+    await supa.from("events").insert({ actor: "timer", action: "daily_run_skipped", detail: { setting: settings.daily_run } });
+    return Response.json({ ok: true, skipped: settings.daily_run });
+  }
+  const result: Record<string, unknown> = {};
+  try {
+    let read = 0;
+    for (let i = 0; i < 4; i += 1) {
+      const r = await readPendingTickets();
+      read += r.read;
+      if (r.remaining <= 0 || r.read === 0) break;
+    }
+    result.tickets_read = read;
+  } catch (e) {
+    result.reader_error = e instanceof Error ? e.message : String(e);
+  }
+  try {
+    const run = await executeRun();
+    result.run_id = run.runId;
+    result.overdue = run.summary.overdueAmount;
+    try {
+      result.briefs_written = (await prepareBriefs(await getStates())).written;
+    } catch (e) {
+      result.briefs_error = e instanceof Error ? e.message : String(e);
+    }
+    try {
+      const b = await sendAutomaticBatch({ respectWait: true, actor: "timer" });
+      result.reminders_sent = b.sent;
+      result.reminders_waiting = b.waiting;
+    } catch (e) {
+      result.batch_held = e instanceof Error ? e.message : String(e);
+    }
+    await supa.from("events").insert({ actor: "timer", action: "daily_run", run_id: run.runId, detail: result });
+    return Response.json({ ok: true, ...result });
+  } catch (e) {
+    const error = e instanceof Error ? e.message : String(e);
+    await supa.from("events").insert({ actor: "timer", action: "daily_run_failed", detail: { ...result, error } });
+    return Response.json({ ok: false, error }, { status: 500 });
+  }
+}

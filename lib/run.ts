@@ -5,6 +5,7 @@ import { summarise } from "./engine/summary";
 import { readTicketByRule } from "./engine/tickets";
 import { readerTag } from "./ai/read-tickets";
 import { dueDrafts, getReminderRows, reminderCounts } from "./reminders";
+import { disputeCounts, getDisputeRows } from "./disputes";
 import type { Contact, Customer, Invoice, Payment, Settings, Ticket, TicketRead } from "./types";
 
 export async function getSettings(): Promise<Settings> {
@@ -27,6 +28,42 @@ export async function writeDefaultSettings() {
 }
 
 const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+
+export type HistoryPoint = { month: string; overdue: number; invoices: number };
+
+/**
+ * Overdue balance at each of the last 13 month ends, rebuilt from the invoice ledger: an invoice counts
+ * if it was past due and unpaid on that day. Written-off card invoices count until the write-off age.
+ */
+async function overdueHistory(asOf: string, writeoffDays: number): Promise<HistoryPoint[]> {
+  const supa = db();
+  const all = await fetchAll<Record<string, unknown>>((from, to) =>
+    supa.from("invoices").select("invoice_id,issue_date,due_date,amount,status,paid_date").order("invoice_id").range(from, to),
+  );
+  const ends: string[] = [];
+  const d = new Date(`${asOf}T00:00:00Z`);
+  for (let i = 0; i < 13; i += 1) {
+    const end = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - i + 1, 0));
+    ends.unshift(end.toISOString().slice(0, 10));
+  }
+  return ends.map((end) => {
+    let overdue = 0;
+    let invoices = 0;
+    for (const r of all) {
+      const due = String(r.due_date);
+      if (!(due < end && String(r.issue_date) <= end)) continue;
+      const open =
+        r.status === "written_off"
+          ? (Date.parse(`${end}T00:00:00Z`) - Date.parse(`${due}T00:00:00Z`)) / 86_400_000 <= writeoffDays
+          : r.paid_date === null || String(r.paid_date) > end;
+      if (open) {
+        overdue += Number(r.amount);
+        invoices += 1;
+      }
+    }
+    return { month: end, overdue: Math.round(overdue), invoices };
+  });
+}
 
 /** One run: read the ledger, the receipts and the tickets, sort every open invoice, record why. */
 export async function executeRun() {
@@ -71,7 +108,11 @@ export async function executeRun() {
   const payRaw = await fetchAll<Record<string, unknown>>((from, to) =>
     supa.from("payments").select("*").is("invoice_id", null).order("payment_id").range(from, to),
   );
-  const unappliedPayments = payRaw.map((r) => ({ ...r, amount: Number(r.amount) })) as Payment[];
+  // A receipt a person has said is not for these invoices no longer holds anything.
+  const { data: ruledOut, error: roErr } = await supa.from("payment_matches").select("payment_id").eq("status", "rejected");
+  if (roErr) throw new Error(roErr.message);
+  const ruledOutIds = new Set((ruledOut ?? []).map((r) => r.payment_id as string));
+  const unappliedPayments = (payRaw.map((r) => ({ ...r, amount: Number(r.amount) })) as Payment[]).filter((p) => !ruledOutIds.has(p.payment_id));
 
   const { data: lastPay } = await supa
     .from("payments")
@@ -101,9 +142,13 @@ export async function executeRun() {
   const { data: reviewRows, error: revErr } = await supa.from("read_reviews").select("ticket_id,verdict");
   if (revErr) throw new Error(revErr.message);
   const verdictByTicket = new Map((reviewRows ?? []).map((r) => [r.ticket_id as string, r.verdict as "confirmed" | "rejected"]));
+  // Disputes a person has closed. "Stands": the account manager decided the invoice is right, so its
+  // tickets stop holding it. "Corrected": a corrected invoice was issued, handled after the sort.
+  const disputeRows = await getDisputeRows();
+  const settledTickets = new Set(disputeRows.filter((d) => d.status === "stands").flatMap((d) => d.ticket_ids));
   const aiById = new Map(
     stored.map((r) => {
-      const overruled = verdictByTicket.get(r.ticket_id) === "rejected";
+      const overruled = verdictByTicket.get(r.ticket_id) === "rejected" || settledTickets.has(r.ticket_id);
       return [
         r.ticket_id,
         overruled
@@ -134,6 +179,22 @@ export async function executeRun() {
   }
 
   const out = runEngine({ settings, openInvoices, customers, contacts, unappliedPayments, tickets, ticketReads });
+  // A corrected invoice replaces the disputed one: smaller amount, fresh 30-day terms, no longer overdue.
+  for (const d of disputeRows.filter((x) => x.status === "corrected" && x.corrected_amount !== null)) {
+    const s = out.states.find((x) => x.invoice_id === d.invoice_id);
+    if (!s) continue;
+    const original = Number(s.detail.amount ?? 0);
+    const sinceClosed = d.closed_at ? Math.floor((Date.now() - Date.parse(d.closed_at)) / 86_400_000) : 0;
+    s.grp = "not_due";
+    s.rule_id = "not_due";
+    s.stage = null;
+    s.is_overdue = false;
+    s.days_past_due = sinceClosed - 30;
+    s.owner = "Tool";
+    s.route = "No action yet. The reminder schedule starts again from the new due date.";
+    s.reason = `Corrected invoice issued ${(d.closed_at ?? "").slice(0, 10)}: $${original.toLocaleString("en-US")} less a credit of $${Number(d.credit ?? 0).toLocaleString("en-US")}. New 30-day terms.`;
+    s.detail = { ...s.detail, amount: d.corrected_amount, original_amount: original, credit: d.credit, corrected: true };
+  }
   const summary = summarise(out.states);
 
   // Which holds a person should check: every ticket read holding invoices worth the review value or more.
@@ -188,14 +249,33 @@ export async function executeRun() {
     if (error) throw new Error(error.message);
   }
 
+  // Note when each due reminder first appeared, so an automatic one can wait a day before it sends.
+  const dueNow = dueDrafts(out.states, settings);
+  if (dueNow.length) {
+    const q = await supa
+      .from("reminder_queue")
+      .upsert(
+        dueNow.map((d) => ({ invoice_id: d.draft.invoice_id, stage: d.draft.stage })),
+        { onConflict: "invoice_id,stage", ignoreDuplicates: true },
+      );
+    if (q.error) throw new Error(q.error.message);
+  }
+
   if (ruleReads.length) {
     const del3 = await supa.from("ticket_reads").delete().eq("source", "rule");
     if (del3.error) throw new Error(del3.error.message);
     await insertChunks("ticket_reads", ruleReads);
   }
 
+  // History only changes when the books date does, so carry it forward from the last run when possible.
+  const { data: prevRun } = await supa.from("runs").select("as_of,summary").not("finished_at", "is", null).order("id", { ascending: false }).limit(1);
+  const prevHistory = (prevRun?.[0]?.summary as { history?: HistoryPoint[] } | undefined)?.history;
+  const history =
+    prevRun?.[0]?.as_of === settings.as_of && prevHistory?.length ? prevHistory : await overdueHistory(settings.as_of, settings.writeoff_days);
+
   const fullSummary = {
     ...summary,
+    history,
     unappliedPayments: unappliedPayments.length,
     unappliedAmount: unappliedPayments.reduce((a, p) => a + p.amount, 0),
     topAccounts: out.topAccountIds.length,
@@ -205,6 +285,7 @@ export async function executeRun() {
     aiReads: tickets.filter((t) => aiById.has(t.ticket_id)).length,
     readComparison: comparison,
     reader: { tag: readerTag(), stale: staleReads },
+    disputes: disputeCounts(out.states, disputeRows, settings),
     reminders: reminderCounts(dueDrafts(out.states, settings), await getReminderRows()),
     review,
     topAccountSentUnread: 0,

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Actions } from "@/components/Actions";
 import { DataTable, type Column, type Row } from "@/components/DataTable";
+import { OverdueHistory } from "@/components/OverdueHistory";
 import { Shell } from "@/components/Shell";
 import { RULES } from "@/lib/engine/rules";
 import { pct, shortDate, usd } from "@/lib/format";
@@ -119,6 +120,29 @@ export default async function OverviewPage() {
       </section>
 
       <section className="mt-8 grid gap-6 xl:grid-cols-[1.6fr_1fr]">
+        {s.history && <OverdueHistory history={s.history} />}
+        <div className="rounded-lg border border-rule bg-surface p-4 text-[13px]">
+          <h2 className="text-[15px] font-semibold">Reminders to customers who had already paid</h2>
+          <p className="text-muted">Last 12 months, replayed on 2,559 receipts</p>
+          <dl className="mt-4 grid grid-cols-2 gap-3">
+            <div className="rounded-md border border-rule px-3 py-2.5">
+              <dt className="text-muted">Reading QuickBooks status alone</dt>
+              <dd className="mt-1 text-3xl font-semibold tracking-tight">120</dd>
+            </div>
+            <div className="rounded-md border border-rule px-3 py-2.5">
+              <dt className="text-muted">With the payment check</dt>
+              <dd className="mt-1 text-3xl font-semibold tracking-tight">0</dd>
+            </div>
+          </dl>
+          <p className="mt-3 max-w-[60ch]">
+            This is what went wrong with the last collections tool: it chased a customer who had paid by wire before the cash was applied. Each of the 120 is
+            an invoice that was paid but still showed as open on the day a reminder fell due.
+          </p>
+          <p className="mt-2 text-muted">On deliberately damaged bank lines the check still proposed no wrong invoice and missed 7 of 2,559 (0.3%).</p>
+        </div>
+      </section>
+
+      <section className="mt-8 grid gap-6 xl:grid-cols-[1.6fr_1fr]">
         <div>
           <h2 className="mb-2 text-[15px] font-semibold">How the {s.open} open invoices were sorted</h2>
           <div className="overflow-x-auto rounded-lg border border-rule bg-surface">
@@ -206,6 +230,14 @@ export default async function OverviewPage() {
                   term="Re-read under the new instruction"
                   value={`${reader.changed.length} of ${reader.reread} changed`}
                   note={reader.changed.length ? reader.changed.map((c) => c.ticket_id).slice(0, 6).join(", ") : undefined}
+                />
+              )}
+              {s.disputes && (
+                <Fact
+                  term="Disputes waiting on a person"
+                  value={String(s.disputes.toDecide + s.disputes.toApprove + s.disputes.toReissue)}
+                  note={`${s.disputes.notSent} briefs not sent, ${s.disputes.pastClock} past the clock, ${s.disputes.corrected + s.disputes.stands} resolved`}
+                  warn={s.disputes.pastClock > 0}
                 />
               )}
               {s.review && (

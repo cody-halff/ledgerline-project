@@ -20,6 +20,12 @@ export async function POST() {
     // A reload is a clean slate for the demo, so the team's reviews of the reader go too.
     const cleared = await db().from("read_reviews").delete().neq("ticket_id", "");
     if (cleared.error) throw new Error(cleared.error.message);
+    const clearedDisputes = await db().from("disputes").delete().neq("invoice_id", "");
+    if (clearedDisputes.error) throw new Error(clearedDisputes.error.message);
+    for (const table of ["reminder_queue", "pass_checks"]) {
+      const cleared2 = await db().from(table).delete().neq(table === "pass_checks" ? "ticket_id" : "invoice_id", "");
+      if (cleared2.error) throw new Error(cleared2.error.message);
+    }
     const clearedSent = await db().from("reminders").delete().neq("invoice_id", "");
     if (clearedSent.error) throw new Error(clearedSent.error.message);
     const [customers, contacts, contracts, invoices, payments, tickets] = await Promise.all([

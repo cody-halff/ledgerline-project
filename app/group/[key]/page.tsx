@@ -1,7 +1,9 @@
 import { notFound } from "next/navigation";
+import { CashPanel, type Receipt } from "@/components/CashPanel";
 import { DataTable, type Column, type Row } from "@/components/DataTable";
+import { db } from "@/lib/db";
 import { Shell } from "@/components/Shell";
-import { pct, usd } from "@/lib/format";
+import { dayCount, pct, shortDate, usd } from "@/lib/format";
 import { GROUP_STYLE, isGroup } from "@/lib/groups";
 import { getLatestRun, getStates } from "@/lib/read";
 import { isReminderStage } from "@/lib/templates";
@@ -104,6 +106,63 @@ const COLUMNS: Record<Group | "all", Column[]> = {
   not_due: [C.customer, C.invoice, C.amount, C.due, C.reason, C.issued, C.type, C.pays_by, C.plan, C.arr, C.top, C.am, C.contact],
 };
 
+/** Every receipt that is not applied in the ledger, with the invoices it could be for, plus the ones a person has dealt with. */
+async function loadReceipts(states: InvoiceState[]): Promise<Receipt[]> {
+  const supa = db();
+  const { data: matches, error } = await supa.from("payment_matches").select("*");
+  if (error) throw new Error(error.message);
+  const ids = (matches ?? []).map((m) => m.payment_id as string);
+  if (ids.length === 0) return [];
+  const { data: payments, error: pErr } = await supa.from("payments").select("*").in("payment_id", ids);
+  if (pErr) throw new Error(pErr.message);
+  const payById = new Map((payments ?? []).map((p) => [p.payment_id as string, p]));
+  const stateById = new Map(states.map((s) => [s.invoice_id, s]));
+  const HOW: Record<string, string> = {
+    memo: "Memo names the invoice",
+    "name+amount": "Payer and amount",
+    "name only": "Payer only, amount differs",
+    "amount only": "Amount only, payer not recognised",
+    none: "No match",
+  };
+  return (matches ?? [])
+    .flatMap((m): Receipt[] => {
+      const p = payById.get(m.payment_id as string);
+      if (!p) return [];
+      const amount = Number(p.amount);
+      const candidates = ((m.candidates as string[] | null) ?? []).flatMap((id) => {
+        const st = stateById.get(id);
+        if (!st) return [];
+        const d = st.detail as D;
+        return [
+          {
+            invoice_id: id,
+            customer: String(d.customer_name ?? ""),
+            amount: usd(Number(d.amount ?? 0)),
+            late: dayCount(st.days_past_due),
+            exact: Math.abs(Number(d.amount ?? 0) - amount) < 0.005,
+            proposed: m.proposed_invoice_id === id,
+          },
+        ];
+      });
+      return [
+        {
+          payment_id: String(m.payment_id),
+          received: shortDate(String(p.received_date ?? "")),
+          payer: String(p.payer_name ?? ""),
+          amount: usd(amount),
+          method: String(p.method ?? ""),
+          memo: String(p.memo ?? ""),
+          match: HOW[String(m.how)] ?? String(m.how),
+          status: m.status === "applied" ? "applied" : m.status === "rejected" ? "ruled_out" : "to_apply",
+          candidates,
+          appliedTo: (m.applied_invoice_id as string | null) ?? null,
+          decided: m.decided_at ? shortDate(String(m.decided_at).slice(0, 10)) : null,
+        },
+      ];
+    })
+    .sort((a, b) => a.payment_id.localeCompare(b.payment_id));
+}
+
 export default async function GroupPage(props: { params: Promise<{ key: string }> }) {
   const { key } = await props.params;
   if (key !== "all" && !isGroup(key)) notFound();
@@ -131,6 +190,11 @@ export default async function GroupPage(props: { params: Promise<{ key: string }
           <Stat term="Share of all overdue" value={pct(overdueAmount, run.summary.overdueAmount)} />
         )}
       </dl>
+      {key === "cash_to_apply" && (
+        <div className="mt-4">
+          <CashPanel receipts={await loadReceipts(states)} />
+        </div>
+      )}
       <div className="mt-4">
         <DataTable
           columns={COLUMNS[key]}

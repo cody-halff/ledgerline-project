@@ -124,4 +124,7 @@ export type Settings = {
   review_threshold: number;
   sender_name: string;
   payment_link_base: string;
+  daily_run: "every_day" | "weekdays" | "off";
+  email_mode: "test" | "live";
+  auto_send_wait_hours: number;
 };

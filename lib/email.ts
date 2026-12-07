@@ -1,21 +1,22 @@
 /**
  * Outgoing email, through Resend (https://resend.com/docs/api-reference/emails/send-email).
  *
- * Safety: unless EMAIL_LIVE is "true" AND a verified sender is set in EMAIL_FROM, every message is
- * redirected to TEST_INBOX and its subject says where it would have gone. Nothing reaches a customer
- * address until someone sets both on purpose.
+ * Safety: a message only goes to a customer when BOTH are true: the Email delivery setting is "live",
+ * and a verified sender address is set in EMAIL_FROM. Otherwise every message is redirected to
+ * TEST_INBOX and its subject says where it would have gone.
  */
-export function emailStatus() {
+export function emailStatus(mode: "test" | "live" = "test") {
   const connected = Boolean(process.env.RESEND_API_KEY);
-  const live = connected && process.env.EMAIL_LIVE === "true" && Boolean(process.env.EMAIL_FROM);
+  const sender = process.env.EMAIL_FROM ?? null;
+  const live = connected && mode === "live" && Boolean(sender);
   const testInbox = process.env.TEST_INBOX ?? null;
-  return { connected, live, testInbox, ready: connected && (live || Boolean(testInbox)) };
+  return { connected, live, sender, testInbox, wantsLive: mode === "live", ready: connected && (live || Boolean(testInbox)) };
 }
 
 export type SendResult = { id: string; deliveredTo: string; redirected: boolean };
 
-export async function sendEmail(input: { to: string; subject: string; body: string; key: string }): Promise<SendResult> {
-  const status = emailStatus();
+export async function sendEmail(input: { to: string; subject: string; body: string; key: string; mode: "test" | "live" }): Promise<SendResult> {
+  const status = emailStatus(input.mode);
   if (!status.connected) throw new Error("No email service is connected yet. Use Open in my email.");
   if (!status.live && !status.testInbox) throw new Error("The test inbox is not set, so nothing can be sent safely.");
   const redirected = !status.live;
