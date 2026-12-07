@@ -279,11 +279,14 @@ export function weeklyNote(t: Targets, appUrl: string): { subject: string; body:
     "OVERDUE",
     pad("- Today", usd(t.overdue.now)),
     ...(t.overdue.target && t.overdue.baselineMonth ? [pad("- Target", `${usd(t.overdue.target)} or less, a third below ${t.overdue.baselineMonth}`)] : []),
-    ...t.overdue.path.filter((p) => p.overdue > 0).map((p) => `- ${p.piece}: ${usd(p.overdue)} on ${p.invoices} invoices. Clears: ${p.clears.toLowerCase()}`),
+    ...t.overdue.path.filter((p) => p.overdue > 0).map((p) => `- ${p.piece}: ${usd(p.overdue)} on ${p.invoices} invoice${p.invoices === 1 ? "" : "s"}. Clears: ${p.clears.toLowerCase()}`),
     "",
     "AR SPECIALIST'S TIME",
     pad("- Before the tool", `${t.hours.today} hours a week`),
-    pad("- Now", `${t.hours.steady} hours a week (${t.hours.goneSteady}% gone)${t.hours.logged ? `, reply time logged at ${t.hours.logged.minutes} minutes a day` : ", reply time still assumed, not logged"}`),
+    pad(
+      t.hours.logged ? "- With the tool" : "- With the tool, estimated",
+      `${t.hours.steady} hours a week (${t.hours.goneSteady}% gone)${t.hours.logged ? `, reply time logged at ${t.hours.logged.minutes} minutes a day` : ". Reply time is still an assumption: nothing has been logged"}`,
+    ),
     "",
     ...(t.cards.lastYear
       ? ["FAILED CARDS", pad("- Written off unpaid in the last full year", `${usd(t.cards.lastYear.amount)} on ${t.cards.lastYear.invoices} invoices`), pad("- Open now", `${t.cards.open} (${usd(t.cards.openAmount)})`), pad("- Notice wording", t.cards.approved ? "approved" : "waiting for the VP Finance to approve"), ""]

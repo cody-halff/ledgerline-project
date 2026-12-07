@@ -48,7 +48,7 @@ export default async function TargetsPage() {
         <p className="max-w-[90ch] text-muted">The COO&apos;s targets and conditions, each set against what the tool shows today. Estimates are marked as estimates.</p>
 
         <section aria-label="Key figures" className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <Tile label="AR Specialist's hours a week" value={`${t.hours.today} to ${t.hours.steady}`} share={`${t.hours.goneSteady}%`} of="gone" note={`Target: 70% gone, under 5 hours. ${t.hours.logged ? "Reply time logged" : "Estimate until reply time is logged"}`} />
+          <Tile label={t.hours.logged ? "AR Specialist's hours a week" : "AR Specialist's hours a week, estimated"} value={`${t.hours.today} to ${t.hours.steady}`} share={`${t.hours.goneSteady}%`} of="gone" note={`Target: 70% gone, under 5 hours. ${t.hours.logged ? "Reply time logged" : "Estimate until reply time is logged"}`} />
           <Tile label="Overdue today" value={usd(t.overdue.now)} note={t.overdue.target ? `Target ${usd(t.overdue.target)} or less by next ${t.overdue.baselineMonth?.slice(0, 3)}` : undefined} />
           <Tile
             label="Disputes past the 3-day clock"
@@ -215,7 +215,7 @@ export default async function TargetsPage() {
             <div className="mt-2 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
               <Tile label="Written off, last full year" value={usd(t.cards.lastYear.amount)} note={`${t.cards.lastYear.invoices} card invoices that reached 150 days unpaid`} />
               <Tile label="The year before" value={usd(t.cards.yearBefore?.amount ?? 0)} note={`${t.cards.yearBefore?.invoices ?? 0} invoices${rise !== null ? `. Up ${rise}% since` : ""}`} />
-              <Tile label="Failed cards open now" value={String(t.cards.open)} note={`${usd(t.cards.openAmount)}, none followed up before the tool`} />
+              <Tile label="Failed cards open now" value={String(t.cards.open)} note={`${usd(t.cards.openAmount)}. Written off at 150 days if still unpaid`} />
               <Tile label="Card notice wording" value={t.cards.approved ? "Approved" : "To approve"} note={t.cards.approved ? "A person sends each notice" : "Waiting for the VP Finance, on Reminders"} warn={!t.cards.approved} />
             </div>
           </section>

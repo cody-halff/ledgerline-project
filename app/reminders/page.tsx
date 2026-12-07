@@ -202,7 +202,8 @@ export default async function RemindersPage(props: { searchParams: Promise<{ inv
     <Shell run={run} current="reminders">
       <h1 className="text-xl font-semibold tracking-tight">Reminders to send</h1>
       <p className="text-[13px] text-muted">
-        Each draft is Ledgerline&apos;s own template, filled in. Edit it here, then send it from the tool or from your own mail.
+        Each reminder is Ledgerline&apos;s own template, filled in. Edit it here, then send it from the tool or from your own mail. Failed-card notices use draft wording that the VP
+        Finance approves first.
       </p>
       {unplaced > 0 && (
         <p role="alert" className="mt-4 rounded-md border border-hold/50 bg-hold/10 px-4 py-3 text-[13px]">

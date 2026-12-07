@@ -146,4 +146,34 @@ All 15 were undone and every setting put back. The lock refuses again.
 | Does it pass tickets it should flag? | 257 passed tickets re-read one by one by a second AI reviewer during the build: 0 should have held an invoice, 3 borderline. Not yet checked by Ledgerline staff. |
 | Is it fooled by the tickets that fool keywords? | It now reads all 24 keyword-flagged tickets: agrees on 23, rejects 1 (a staff "supervising attorney"), and adds 7 holds no keyword finds |
 
-The rule and calculation script now has 100 checks, all passing.
+
+## Three additions, built and tested the same day
+
+| Addition | What it is |
+|---|---|
+| Failed-card notices | A notice from 3 days after a card charge fails and a last one in the two weeks before write-off. Draft wording, approved once by the VP Finance, sent by a person, never automatic. |
+| Against the targets | Each of the COO's targets with where it stands, the hours model, what moves the overdue balance, who is holding a dispute. |
+| Weekly note | The same figures as a plain-text email to the COO on Mondays, or sent by hand. |
+
+| Check | Result |
+|---|---|
+| Card notice sent before the wording is approved | Refused |
+| Card notice marked as sent before approval | Refused |
+| Card notice marked "don't send" before approval, then undone | Allowed, and undone |
+| Approving the wording | 15 notices move into the to-send list (28 becomes 43) |
+| Sending one card notice | Went to the test inbox, not to the customer; every field filled; no threat in the wording; not marked automatic |
+| Automatic batch with card notices waiting | Sent none |
+| Withdrawing approval | Notices locked again |
+| Weekly note sent by hand | Went to the test inbox; recorded in the audit trail |
+| Monday daily run straight afterwards | Did not send a second note ("one has already gone this week") |
+| Weekly note address that is not an email address | Refused |
+| Yearly figures against the data room files | Card write-offs last full year: $71,995 on 47 invoices, matching a separate count |
+| Figures on the live app against the same calculation run locally | Identical |
+
+Everything was undone afterwards: no reminder rows, wording unapproved. The weekly-note send stays in the audit trail.
+
+One figure changed as a result. The plan had told the COO that about three reminders a week stay with a
+person. Counted from the last 12 months of the ledger it is up to 7.1 a week before holds. It is on the
+"What it gets wrong" page.
+
+The rule and calculation script now has 122 checks, all passing.
