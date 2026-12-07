@@ -32,7 +32,9 @@ Added beyond the spec:
 | Daily run on a timer | 5am Central. |
 | Failed-card notices | $71,995 was written off on 47 card invoices in the last full year and nothing followed them up. Draft wording, approved by the VP Finance, sent by a person. |
 | Against the targets, and a weekly note to the COO | Each target with where it stands, the hours model from 12 months of ledger volumes, what moves the overdue balance. |
+| Against the targets: hours chart | Today, the first two weeks, and after: 16 hours a week to 3.5, then 3.3. |
 | Audit trail, Settings, Help, What it gets wrong | Every action recorded and reversible; every limit stated. |
+| Start over | For demonstrations. Clears every decision, send, applied receipt, time entry and setting in seconds and keeps what the AI has read, so the figures do not shift. |
 
 Not built: logins, QuickBooks and ar@ mailbox connections, reading customer replies, attaching
 invoice PDFs.
