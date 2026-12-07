@@ -33,6 +33,7 @@ const WHAT: Record<string, string> = {
   payment_ruled_out: "Receipt ruled out, hold released",
   payment_undone: "Receipt decision undone",
   file_uploaded: "File loaded",
+  reminder_history_cleared: "Loaded reminder history removed",
   time_logged: "Time on replies logged",
   daily_run: "Daily run",
   daily_run_skipped: "Daily run skipped",

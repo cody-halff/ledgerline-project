@@ -301,6 +301,7 @@ export default async function SourcePage(props: { searchParams: Promise<{ t?: st
   const states = run ? await getStates() : [];
   const view = await build(tab, all, states);
   const { data: uploads } = await db().from("events").select("at,detail").eq("action", "file_uploaded").order("id", { ascending: false }).limit(3);
+  const { count: historyRows } = await db().from("reminders").select("invoice_id", { count: "exact", head: true }).eq("delivery", "before_tool");
   const recent = (uploads ?? []).map((u) => {
     const d = u.detail as { file?: string; added?: number; updated?: number };
     return {
@@ -317,7 +318,7 @@ export default async function SourcePage(props: { searchParams: Promise<{ t?: st
         added by the tool.
       </p>
       <div className="mt-4">
-        <UploadPanel kinds={FILE_KINDS.map((k) => ({ label: k.label, needs: k.needs.join(", "), also: k.also }))} recent={recent} />
+        <UploadPanel kinds={FILE_KINDS.map((k) => ({ label: k.label, needs: k.needs.join(", "), also: k.also }))} recent={recent} historyRows={historyRows ?? 0} />
       </div>
       <div className="mt-6 flex flex-wrap items-center gap-1 border-b border-rule">
         {TABS.map((t) => (

@@ -15,8 +15,14 @@ export async function POST(request: Request) {
     };
     const row = { day, replies_minutes: minutes(body.replies), chasing_minutes: minutes(body.chasing), note: body.note ? String(body.note).slice(0, 200) : null, logged_at: new Date().toISOString() };
     const supa = db();
-    const up = await supa.from("time_log").upsert(row, { onConflict: "day" });
-    if (up.error) throw new Error(up.error.message);
+    if (row.replies_minutes === 0 && row.chasing_minutes === 0) {
+      // Zero for both clears the day, so a mistaken entry does not count as a logged day.
+      const del = await supa.from("time_log").delete().eq("day", day);
+      if (del.error) throw new Error(del.error.message);
+    } else {
+      const up = await supa.from("time_log").upsert(row, { onConflict: "day" });
+      if (up.error) throw new Error(up.error.message);
+    }
     await supa.from("events").insert({ actor: "AR Specialist", action: "time_logged", detail: { day, replies_minutes: row.replies_minutes, chasing_minutes: row.chasing_minutes } });
     return Response.json({ ok: true });
   } catch (e) {

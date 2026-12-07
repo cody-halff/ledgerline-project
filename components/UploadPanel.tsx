@@ -3,7 +3,16 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
-export function UploadPanel({ kinds, recent }: { kinds: { label: string; needs: string; also: string }[]; recent: { when: string; text: string }[] }) {
+export function UploadPanel({
+  kinds,
+  recent,
+  historyRows,
+}: {
+  kinds: { label: string; needs: string; also: string }[];
+  recent: { when: string; text: string }[];
+  /** Reminders on record from before the tool, loaded from a file. */
+  historyRows: number;
+}) {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [name, setName] = useState<string | null>(null);
@@ -25,6 +34,22 @@ export function UploadPanel({ kinds, recent }: { kinds: { label: string; needs: 
       });
       if (input.current) input.current.value = "";
       setName(null);
+      router.refresh();
+    } catch (e) {
+      setMessage({ ok: false, text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function clearHistory() {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const res = await fetch("/api/upload", { method: "DELETE" });
+      const body = await res.json();
+      if (!body.ok) throw new Error(body.error ?? "The history was not removed.");
+      setMessage({ ok: true, text: `Removed ${body.removed} loaded reminders. Automatic sending is held again until history is loaded.` });
       router.refresh();
     } catch (e) {
       setMessage({ ok: false, text: e instanceof Error ? e.message : String(e) });
@@ -79,6 +104,16 @@ export function UploadPanel({ kinds, recent }: { kinds: { label: string; needs: 
           <>
             {" "}
             Last loaded: {recent.map((r) => `${r.text} (${r.when})`).join("; ")}.
+          </>
+        )}
+        {historyRows > 0 && (
+          <>
+            {" "}
+            {historyRows} reminders from before the tool are on record.{" "}
+            <button onClick={clearHistory} disabled={busy} className="text-accent hover:underline disabled:opacity-50">
+              Remove them to load a corrected file
+            </button>
+            .
           </>
         )}
       </p>
