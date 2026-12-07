@@ -30,10 +30,15 @@ Added beyond the spec:
 | Dispute workflow | Decide, VP Finance approval above the limit, reissue, reopen, three-day clock, who is holding each one. |
 | File loading | Six file kinds recognised by their columns. |
 | Daily run on a timer | 5am Central. |
+| Failed-card notices | $71,995 was written off on 47 card invoices in the last full year and nothing followed them up. Draft wording, approved by the VP Finance, sent by a person. |
+| Against the targets, and a weekly note to the COO | Each target with where it stands, the hours model from 12 months of ledger volumes, what moves the overdue balance. |
 | Audit trail, Settings, Help, What it gets wrong | Every action recorded and reversible; every limit stated. |
 
-Not built: logins, QuickBooks and ar@ mailbox connections, a failed-card message, reading customer
-replies, attaching invoice PDFs.
+Not built: logins, QuickBooks and ar@ mailbox connections, reading customer replies, attaching
+invoice PDFs.
+
+The hours estimate in section 13 is superseded by the Against the targets page: 16 hours a week to
+about 3.3, with up to 7.1 reminders a week (not three) staying with a person before holds.
 
 ## 1. Why this process
 
