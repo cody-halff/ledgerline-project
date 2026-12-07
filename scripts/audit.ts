@@ -12,7 +12,7 @@ import { runEngine } from "../lib/engine/sort";
 import { readTicketByRule } from "../lib/engine/tickets";
 import { classify, dueDrafts, reminderCounts, stageReadiness, type ReminderRow } from "../lib/reminders";
 import { DEFAULT_SETTINGS, isPlaceholderLink } from "../lib/settings";
-import { buildDraft, CARD_TEMPLATES, cardStageFor, isCardStage, TEMPLATES } from "../lib/templates";
+import { buildDraft, CARD_TEMPLATES, cardStageFor, cardTemplate, cardWordingCautions, cardWordingProblems, isCardStage, TEMPLATES } from "../lib/templates";
 import { ledgerFigures } from "../lib/engine/ledger";
 import { summarise } from "../lib/engine/summary";
 import { buildTargets, weeklyNote } from "../lib/targets";
@@ -283,6 +283,22 @@ eq("pay link: the data room placeholder is recognised, a real address is not", [
   const before = reminderCounts(due, [], s);
   const after = reminderCounts(due, [], { ...s, card_notice_approved: "yes" });
   eq("card notice: not counted as work to do until the wording is approved", [before.cardAwaitingApproval, after.toSend - before.toSend, after.cardAwaitingApproval], [made.length, made.length, 0]);
+}
+
+{
+  const own = { subject: "Card declined: invoice {{invoice_number}}", body: "Hello {{first_name}}, we could not take {{amount}}. Pay here: {{payment_link}}" };
+  const edited: Settings = { ...s, card_wording: { card: own } };
+  const state = out.states.find((x) => x.grp === "failed_card" && cardStageFor(x.days_past_due, s) === "card")!;
+  const d = buildDraft(state, edited)!;
+  check("card wording: the VP Finance's edit is what gets drafted, filled in", d.subject === `Card declined: invoice ${state.invoice_id}` && d.body.includes(d.amount_text) && !/\{\{/.test(d.body));
+  eq("card wording: the other notice keeps the tool's draft", cardTemplate("card-last", edited).edited, false);
+  eq("card wording: acceptable wording has no problems", cardWordingProblems(own), []);
+  check("card wording: dropping the invoice number, amount or pay link is refused", cardWordingProblems({ subject: "Card declined", body: "Please pay." }).length === 3);
+  check("card wording: a field the tool cannot fill is refused", cardWordingProblems({ ...own, body: `${own.body} {{account_manager}}` }).some((p) => p.includes("{{account_manager}}")));
+  check("card wording: empty wording is refused", cardWordingProblems({ subject: " ", body: "" }).length > 0);
+  eq("card wording: a threat is flagged for the approver", cardWordingCautions({ subject: "x", body: "We will suspend your access and take legal action." }), ["suspend", "legal action"]);
+  eq("card wording: the tool's own drafts raise no caution", Object.values(CARD_TEMPLATES).flatMap((t) => cardWordingCautions(t)), []);
+  check("card wording: the tool's own drafts pass the same checks", Object.values(CARD_TEMPLATES).every((t) => cardWordingProblems(t).length === 0));
 }
 
 // ---------- 14. Yearly figures and the targets

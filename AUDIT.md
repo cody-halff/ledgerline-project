@@ -176,4 +176,4 @@ One figure changed as a result. The plan had told the COO that about three remin
 person. Counted from the last 12 months of the ledger it is up to 7.1 a week before holds. It is on the
 "What it gets wrong" page.
 
-The rule and calculation script now has 122 checks, all passing.
+The rule and calculation script now has 131 checks, all passing.

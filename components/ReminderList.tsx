@@ -78,16 +78,19 @@ export function ReminderList({
   openId,
   canSend,
   sendLabel,
+  initialTab,
 }: {
   items: ReminderItem[];
   openId: string | null;
+  /** The tab to open on when no particular invoice was asked for. */
+  initialTab?: ReminderItem["status"];
   /** True when an email service is connected, so the tool can send a draft itself. */
   canSend: boolean;
   sendLabel: string;
 }) {
   const router = useRouter();
   const start = items.find((i) => i.invoice_id === openId);
-  const [tab, setTab] = useState<ReminderItem["status"]>(start?.status ?? "to_send");
+  const [tab, setTab] = useState<ReminderItem["status"]>(start?.status ?? initialTab ?? "to_send");
   const [open, setOpen] = useState<string | null>(start?.invoice_id ?? null);
   const [edits, setEdits] = useState<Record<string, Edit>>({});
   const [busy, setBusy] = useState<string | null>(null);
@@ -360,7 +363,7 @@ export function ReminderList({
                                   {i.status === "sent"
                                     ? `Marked sent ${i.doneAt}. This is the wording that went.`
                                     : i.status === "awaiting"
-                                      ? "This is draft wording written for the tool, not a Ledgerline template. It cannot be sent until the VP Finance approves it, above."
+                                      ? "This wording is not a Ledgerline template. It cannot be sent until the VP Finance has edited and approved it, in Failed-card notices above."
                                     : i.status === "waiting"
                                       ? `${i.waitingNote}. This is the draft that will be due then.`
                                       : `Marked not to send ${i.doneAt}.`}

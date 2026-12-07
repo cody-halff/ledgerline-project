@@ -38,6 +38,7 @@ export const DEFAULT_SETTINGS: Settings = {
   reminder_history_through: "",
   // The failed-card wording is a draft written for this tool. A person at Ledgerline has to approve it first.
   card_notice_approved: "no",
+  card_wording: {},
   // Days after a card charge fails before a notice is due, so the card processor's own retries come first.
   card_notice_after_days: 3,
   weekly_note_to: "",
@@ -141,6 +142,10 @@ export const SETTING_META: Record<keyof Settings, { label: string; description: 
   card_notice_approved: {
     label: "Failed-card wording approved",
     description: "The failed-card notice is draft wording written for this tool, not one of Ledgerline's templates. No notice can be sent until the VP Finance approves it.",
+  },
+  card_wording: {
+    label: "Failed-card wording",
+    description: "The VP Finance's edits to the failed-card notices. Changing the wording withdraws its approval.",
   },
   card_notice_after_days: {
     label: "Failed-card notice after",

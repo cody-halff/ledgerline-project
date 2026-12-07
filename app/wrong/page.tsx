@@ -210,7 +210,7 @@ export default async function WrongPage() {
               caught: (
                 <>
                   A card notice is now drafted from three days after the charge fails, and a last one in the two weeks before write-off. Ledgerline has no template for this, so the
-                  wording is the tool&apos;s own draft: it makes no threat, cannot be sent until the VP Finance approves it on <L href="/reminders">Reminders</L>, and is never automatic.
+                  wording starts as the tool&apos;s own draft: it makes no threat, the VP Finance edits and approves it on <L href="/reminders?show=cards#card-notices">Reminders</L> before any can be sent, and it is never automatic.
                 </>
               ),
             },

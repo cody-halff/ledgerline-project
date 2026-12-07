@@ -145,7 +145,7 @@ export default async function HelpPage() {
               ["Whether a customer is right in a dispute", "Account manager", "A judgement about the relationship and what was promised."],
               [`Approving a credit above ${usd(s.credit_approval_limit)}`, "VP Finance", "Policy."],
               ["Reading any reminder to a top account, any second or final reminder", "AR Specialist", "The COO's conditions after the last collections tool."],
-              ["Approving the failed-card wording, once", "VP Finance", "Ledgerline has no template for a failed card, so the tool's draft needs a person's sign-off before any goes out."],
+              ["Editing and approving the failed-card wording", "VP Finance", "Ledgerline has no template for a failed card, so the tool supplies a draft. The VP Finance edits it on the Reminders page and approves it before any goes out. A later edit withdraws the approval."],
               ["Sending each failed-card notice", "AR Specialist", "Never automatic."],
               ["Confirming or overruling the AI on large holds", "AR Specialist", "So the AI's mistakes are caught and counted."],
             ]}
@@ -161,7 +161,7 @@ export default async function HelpPage() {
               ["No reminder over a dispute or complaint", "The AI Reader's flags hold the invoice. Every hold of size is checked by a person, and tickets it passed are spot-checked."],
               ["No relying on one AI read", "Every ticket is read twice, separately. If the two answers differ, the invoice is held on the more cautious one and a person decides, whatever the amount."],
               ["No chasing the next bill of a disputed charge", "If a customer is disputing an invoice, a later invoice of theirs for exactly the same amount is held with it."],
-              ["No unapproved wording", "The four reminders are Ledgerline's own templates. The failed-card notice is the only wording written for the tool, and it cannot be sent until the VP Finance approves it on the Reminders page."],
+              ["No unapproved wording", "The four reminders are Ledgerline's own templates. The failed-card notice is the only wording written for the tool. The VP Finance edits and approves it on the Reminders page; until then none can be sent, and any later edit withdraws the approval."],
               ["No dead links to customers", "Live delivery is refused while the pay link is the placeholder from the data room."],
               ["No double chasing", `Nothing sends on its own until earlier reminders have been loaded. No invoice is chased twice within ${s.min_days_between_reminders} days, whatever the stage.`],
               ["Nothing unread to a top account", "Those reminders always go to a person first."],

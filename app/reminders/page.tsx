@@ -3,7 +3,7 @@ import { Tile } from "@/components/Tile";
 import { DunningPanel, type DunningStage } from "@/components/DunningPanel";
 import { ReminderList, type ReminderItem } from "@/components/ReminderList";
 import { emailStatus } from "@/lib/email";
-import { CARD_TEMPLATES, isCardStage, TEMPLATES, type ReminderStage } from "@/lib/templates";
+import { CARD_TEMPLATES, cardTemplate, isCardStage, TEMPLATES, type ReminderStage } from "@/lib/templates";
 import { CardNoticePanel } from "@/components/CardNoticePanel";
 import { Shell } from "@/components/Shell";
 import { db } from "@/lib/db";
@@ -35,8 +35,8 @@ function readLabel(r: TicketRead | undefined): string {
   return parts.length ? parts.join("; ") : "nothing for finance";
 }
 
-export default async function RemindersPage(props: { searchParams: Promise<{ invoice?: string }> }) {
-  const { invoice } = await props.searchParams;
+export default async function RemindersPage(props: { searchParams: Promise<{ invoice?: string; show?: string }> }) {
+  const { invoice, show } = await props.searchParams;
   const run = await getLatestRun();
   if (!run) {
     return (
@@ -202,8 +202,8 @@ export default async function RemindersPage(props: { searchParams: Promise<{ inv
     <Shell run={run} current="reminders">
       <h1 className="text-xl font-semibold tracking-tight">Reminders to send</h1>
       <p className="text-[13px] text-muted">
-        Each reminder is Ledgerline&apos;s own template, filled in. Edit it here, then send it from the tool or from your own mail. Failed-card notices use draft wording that the VP
-        Finance approves first.
+        Each reminder is Ledgerline&apos;s own template, filled in. Edit it here, then send it from the tool or from your own mail. Failed-card notices use wording the VP
+        Finance edits and approves first.
       </p>
       {unplaced > 0 && (
         <p role="alert" className="mt-4 rounded-md border border-hold/50 bg-hold/10 px-4 py-3 text-[13px]">
@@ -242,14 +242,30 @@ export default async function RemindersPage(props: { searchParams: Promise<{ inv
               ? `Written off unpaid in the last full year: ${usd(run.summary.writeoffs.lastYear.amount)} on ${run.summary.writeoffs.lastYear.invoices} card invoices`
               : null
           }
-          wording={[
-            { ...CARD_TEMPLATES.card, when: `From ${settings.card_notice_after_days} days after the charge fails` },
-            { ...CARD_TEMPLATES["card-last"], when: `In the last ${settings.writeoff_warning_days} days before write-off at ${settings.writeoff_days} days` },
-          ]}
+          wording={(["card", "card-last"] as const).map((stage) => {
+            const t = cardTemplate(stage, settings);
+            return {
+              stage,
+              name: stage === "card" ? "First notice" : "Second and last notice",
+              when:
+                stage === "card"
+                  ? `From ${settings.card_notice_after_days} days after the charge fails`
+                  : `In the last ${settings.writeoff_warning_days} days before write-off at ${settings.writeoff_days} days`,
+              subject: t.subject,
+              body: t.body,
+              edited: t.edited,
+              draftSubject: CARD_TEMPLATES[stage].subject,
+              draftBody: CARD_TEMPLATES[stage].body,
+            };
+          })}
         />
       </div>
       <div className="mt-6">
-        <ReminderList items={items} openId={invoice ?? null} canSend={email.ready} sendLabel={email.live ? "Send" : "Send to the test inbox"} />
+        <ReminderList
+          key={show ?? "all"}
+          items={items}
+          openId={invoice ?? null}
+          initialTab={show === "cards" && items.some((i) => i.status === "awaiting") ? "awaiting" : undefined} canSend={email.ready} sendLabel={email.live ? "Send" : "Send to the test inbox"} />
       </div>
     </Shell>
   );

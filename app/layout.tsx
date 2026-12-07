@@ -3,7 +3,7 @@ import "@fontsource-variable/schibsted-grotesk";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Ledgerline collections desk",
+  title: "Collections Desk for Ledgerline",
   description: "Sorts every open invoice, holds what should not be chased, and shows why.",
 };
 

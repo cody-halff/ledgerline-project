@@ -35,6 +35,8 @@ const WHAT: Record<string, string> = {
   file_uploaded: "File loaded",
   weekly_note_sent: "Weekly note sent",
   card_wording_approved: "Failed-card wording approved",
+  card_wording_edited: "Failed-card wording edited",
+  card_wording_reset: "Failed-card wording put back to the draft",
   card_wording_approval_withdrawn: "Failed-card wording approval withdrawn",
   payment_placed: "Receipt placed with a customer",
   reminder_history_cleared: "Loaded reminder history removed",

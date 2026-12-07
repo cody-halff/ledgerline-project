@@ -1,4 +1,6 @@
-# Ledgerline collections desk
+<img src="public/logo.svg" alt="Collections Desk" height="44">
+
+# Collections Desk, for Ledgerline
 
 Built for the Scaleworks AI Operator Challenge. Process: FIN-1, collections and payment reminders,
 with cash application and dispute handling.
@@ -29,7 +31,7 @@ reason, an owner and a next step.
 | Summarising a dispute for the account manager | AI | Same. |
 | Checking a person's edit to a reminder for threats or wrong facts | AI | Only on edited wording. |
 | Sorting, stages, payment matching, credit arithmetic, who may send what | Code | Must be the same every time and explainable line by line. |
-| Reminder wording | Ledgerline's templates, filled by code | No AI-written text reaches a customer. The failed-card notice is the one draft written for the tool; the VP Finance approves it first. |
+| Reminder wording | Ledgerline's templates, filled by code | No AI-written text reaches a customer. The failed-card notice is the one draft written for the tool; the VP Finance edits and approves it first. |
 | Deciding a dispute, approving a credit, applying cash, second and final reminders, anything to a top-50 account | A person | The COO's conditions. |
 
 ## Safeguards
@@ -46,7 +48,7 @@ reason, an owner and a next step.
 ## Evidence
 
 - `AUDIT.md`: the app audit, every check, each bug found and fixed.
-- `npx tsx scripts/audit.ts`: 122 checks of the rules and arithmetic. Needs no database or key.
+- `npx tsx scripts/audit.ts`: 131 checks of the rules and arithmetic. Needs no database or key.
 - `npx tsx scripts/backtest.ts`: 2,559 past receipts replayed through the payment check, as they are
   and deliberately damaged. No wrong invoice proposed in either.
 - The app's "What it gets wrong" page: every error found on the data room records and what was done.

@@ -118,6 +118,33 @@ Ledgerline Billing`,
 };
 export const isCardStage = (s: unknown): s is CardStage => typeof s === "string" && s in CARD_TEMPLATES;
 
+/** The wording in force for a failed-card notice: the VP Finance's edit if there is one, otherwise the tool's draft. */
+export function cardTemplate(stage: CardStage, settings: Settings): { name: string; subject: string; body: string; edited: boolean } {
+  const own = settings.card_wording?.[stage];
+  const base = CARD_TEMPLATES[stage];
+  return own && own.subject.trim() && own.body.trim() ? { name: base.name.replace(" (draft wording)", ""), subject: own.subject, body: own.body, edited: true } : { ...base, edited: false };
+}
+
+const FIELDS = ["invoice_number", "amount", "due_date", "first_name", "company", "payment_link", "sender_name"];
+/** Reasons a failed-card wording cannot be saved: it would go out wrong on every invoice. */
+export function cardWordingProblems(w: { subject: string; body: string }): string[] {
+  const text = `${w.subject}\n${w.body}`;
+  const problems: string[] = [];
+  if (!w.subject.trim() || !w.body.trim()) problems.push("The subject and the message cannot be empty.");
+  for (const need of ["invoice_number", "amount", "payment_link"]) {
+    if (!text.includes(`{{${need}}}`)) problems.push(`Keep {{${need}}} somewhere in the wording, so each notice says which invoice, how much and where to pay.`);
+  }
+  const unknown = [...text.matchAll(/\{\{(\w*)\}\}/g)].map((m) => m[1]).filter((k) => !FIELDS.includes(k));
+  if (unknown.length) problems.push(`These fields are not ones the tool can fill in: ${[...new Set(unknown)].map((k) => `{{${k}}}`).join(", ")}.`);
+  if (/\{\{|\}\}/.test(text.replace(/\{\{\w+\}\}/g, ""))) problems.push("A field has unmatched braces.");
+  return problems;
+}
+/** Words the collections policy says need the VP Finance's sign-off. Shown as a caution, not refused: the VP Finance is the editor. */
+export function cardWordingCautions(w: { subject: string; body: string }): string[] {
+  const hits = [...`${w.subject} ${w.body}`.matchAll(/\b(suspend\w*|collections agency|legal action|terminat\w*|final notice)\b/gi)].map((m) => m[1].toLowerCase());
+  return [...new Set(hits)];
+}
+
 /** Which failed-card notice is due, if any: none in the first days after the failure, none once past the write-off age. */
 export function cardStageFor(daysPastDue: number, settings: Settings): CardStage | null {
   const daysLeft = settings.writeoff_days - daysPastDue;
@@ -147,7 +174,7 @@ export type Draft = {
 export function buildDraft(state: InvoiceState, settings: Settings): Draft | null {
   const stage: DraftStage | null = state.grp === "failed_card" ? cardStageFor(state.days_past_due, settings) : isReminderStage(state.stage) ? state.stage : null;
   if (!stage) return null;
-  const t: { name: string; subject: string; body: string; caution?: string } = isCardStage(stage) ? CARD_TEMPLATES[stage] : TEMPLATES[stage];
+  const t: { name: string; subject: string; body: string; caution?: string } = isCardStage(stage) ? cardTemplate(stage, settings) : TEMPLATES[stage];
   const d = state.detail as Record<string, unknown>;
   const recipient = d.recipient as { name?: string; email?: string } | null | undefined;
   const amount = money(Number(d.amount ?? 0));

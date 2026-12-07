@@ -141,6 +141,8 @@ export type Settings = {
   reminder_history_through: string;
   /** The failed-card notice is the tool's own draft wording, not a Ledgerline template. Nothing goes out until the VP Finance approves it. */
   card_notice_approved: "yes" | "no";
+  /** The VP Finance's own wording for the failed-card notices. Empty: the tool's draft is used. */
+  card_wording: Partial<Record<"card" | "card-last", { subject: string; body: string }>>;
   card_notice_after_days: number;
   /** Where the weekly note for the COO goes. Empty: not set. */
   weekly_note_to: string;

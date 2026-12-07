@@ -6,7 +6,8 @@ import { getLatestRun, getStates } from "@/lib/read";
 import { dueDrafts, getReminderRows, reminderCounts } from "@/lib/reminders";
 import { executeRun, getSettings } from "@/lib/run";
 import { SETTING_META } from "@/lib/settings";
-import { CARD_TEMPLATES, isCardStage, longDate } from "@/lib/templates";
+import { CARD_TEMPLATES, cardTemplate, cardWordingProblems, isCardStage, longDate, type CardStage } from "@/lib/templates";
+import type { Settings } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -22,6 +23,7 @@ const same = (a: string, b: string) => a.replace(/\s+/g, " ").trim() === b.repla
  *   send    - the tool sends this one draft through the email service. Edited wording is checked first.
  *   send_batch - the tool sends every reminder whose stage is set to automatic, template wording only.
  *   approve_card_wording / withdraw_card_wording - the VP Finance approves the failed-card wording, or takes that back.
+ *   save_card_wording / reset_card_wording - the VP Finance edits that wording, or goes back to the tool's draft. Both withdraw approval.
  * While the email service is in test mode, every message goes to the test inbox (see lib/email.ts).
  */
 export async function POST(request: Request) {
@@ -34,14 +36,43 @@ export async function POST(request: Request) {
       tone?: unknown;
       force?: boolean;
       reason?: string;
+      wording?: Partial<Record<CardStage, { subject?: string; body?: string }>>;
     };
     const action = String(body.action ?? "");
     const invoiceId = String(body.invoice_id ?? "");
-    if (!["check", "sent", "skipped", "undo", "send", "send_batch", "approve_card_wording", "withdraw_card_wording"].includes(action)) throw new Error("Unknown action.");
+    if (!["check", "sent", "skipped", "undo", "send", "send_batch", "approve_card_wording", "withdraw_card_wording", "save_card_wording", "reset_card_wording"].includes(action)) throw new Error("Unknown action.");
     const supa = db();
+    if (action === "save_card_wording" || action === "reset_card_wording") {
+      // The VP Finance edits the failed-card wording. Any change withdraws the approval: what was approved is no longer what would go out.
+      const wording: Settings["card_wording"] = {};
+      if (action === "save_card_wording") {
+        for (const stage of Object.keys(CARD_TEMPLATES) as CardStage[]) {
+          const w = body.wording?.[stage];
+          if (!w) continue;
+          const clean = { subject: String(w.subject ?? "").trim().slice(0, 200), body: String(w.body ?? "").replace(/\r\n/g, "\n").trim().slice(0, 4000) };
+          const problems = cardWordingProblems(clean);
+          if (problems.length) throw new Error(`${CARD_TEMPLATES[stage].name.replace(" (draft wording)", "")}: ${problems[0]}`);
+          // Unchanged from the tool's draft: store nothing, so it still reads as the draft.
+          if (clean.subject !== CARD_TEMPLATES[stage].subject || clean.body !== CARD_TEMPLATES[stage].body) wording[stage] = clean;
+        }
+      }
+      const up = await supa.from("settings").upsert([
+        { key: "card_wording", value: wording, label: SETTING_META.card_wording.label, description: SETTING_META.card_wording.description },
+        { key: "card_notice_approved", value: "no", label: SETTING_META.card_notice_approved.label, description: SETTING_META.card_notice_approved.description },
+      ]);
+      if (up.error) throw new Error(up.error.message);
+      await supa.from("events").insert({
+        actor: "VP Finance",
+        action: action === "save_card_wording" ? "card_wording_edited" : "card_wording_reset",
+        detail: { wording, approval: "withdrawn until the new wording is approved" },
+      });
+      await executeRun();
+      return Response.json({ ok: true, edited: Object.keys(wording) });
+    }
     if (action === "approve_card_wording" || action === "withdraw_card_wording") {
       // The failed-card notice is the tool's own draft, so the VP Finance approves the wording before any goes out.
       const value = action === "approve_card_wording" ? "yes" : "no";
+      const settingsNow = await getSettings();
       const up = await supa
         .from("settings")
         .upsert({ key: "card_notice_approved", value, label: SETTING_META.card_notice_approved.label, description: SETTING_META.card_notice_approved.description });
@@ -49,7 +80,7 @@ export async function POST(request: Request) {
       await supa.from("events").insert({
         actor: "VP Finance",
         action: value === "yes" ? "card_wording_approved" : "card_wording_approval_withdrawn",
-        detail: { wording: Object.values(CARD_TEMPLATES).map((t) => ({ name: t.name, subject: t.subject, body: t.body })) },
+        detail: { wording: (Object.keys(CARD_TEMPLATES) as CardStage[]).map((st) => cardTemplate(st, settingsNow)).map((t) => ({ name: t.name, subject: t.subject, body: t.body, edited: t.edited })) },
       });
       await executeRun();
       return Response.json({ ok: true, approved: value === "yes" });

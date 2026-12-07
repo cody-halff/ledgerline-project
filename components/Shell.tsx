@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LogoMark } from "@/components/Logo";
 import { shortDate } from "@/lib/format";
 import { GROUP_ORDER, GROUP_STYLE } from "@/lib/groups";
 import type { LatestRun } from "@/lib/read";
@@ -31,8 +32,11 @@ export function Shell({
     <div className="flex min-h-screen flex-col md:flex-row">
       <aside className="shrink-0 border-b border-rule bg-surface md:sticky md:top-0 md:h-screen md:w-56 md:border-r md:border-b-0">
         <div className="px-4 pt-4 pb-3">
-          <p className="text-[15px] font-semibold tracking-tight">Collections desk</p>
-          <p className="text-[12px] text-muted">Ledgerline{run ? `, books at ${shortDate(run.as_of)}` : ""}</p>
+          <Link href="/" className="flex items-center gap-2.5">
+            <LogoMark size={30} />
+            <span className="text-[16px] leading-none font-semibold tracking-tight">Collections Desk</span>
+          </Link>
+          <p className="mt-2 text-[12px] text-muted">For Ledgerline{run ? `. Books at ${shortDate(run.as_of)}` : ""}</p>
         </div>
         <nav aria-label="Main" className="flex flex-wrap gap-x-1 gap-y-0.5 px-2 pb-3 md:block md:space-y-0.5">
           {item("/", "overview", "Overview")}
@@ -52,6 +56,7 @@ export function Shell({
           )}
           <p className="hidden px-2.5 pt-4 pb-1 text-[12px] text-muted md:block">To do</p>
           {item("/reminders", "reminders", "Reminders to send", run?.summary.reminders?.toSend)}
+          {item("/reminders?show=cards#card-notices", "cards", "Failed-card notices", run?.summary.reminders?.cardNotices)}
           {item(
             "/disputes",
             "disputes",
