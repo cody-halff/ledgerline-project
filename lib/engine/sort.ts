@@ -184,7 +184,17 @@ export function runEngine(input: EngineInput): EngineOutput {
     if (custHolds.length > 0) {
       const flags = [...new Set(custHolds.flatMap((h) => h.hold_flags))];
       // Lead with the most serious ticket: a real escalation before an open complaint.
-      const first = custHolds.find((h) => h.hold_flags.some((f) => f !== "open complaint")) ?? custHolds[0];
+      // Among those, a ticket support has not closed comes first, then the newest.
+      const serious = custHolds
+        .filter((h) => h.hold_flags.some((f) => f !== "open complaint"))
+        .sort((a, b) => {
+          const ta = ticketById.get(a.ticket_id);
+          const tb = ticketById.get(b.ticket_id);
+          const openA = ta && ta.status !== "solved" && ta.status !== "closed" ? 0 : 1;
+          const openB = tb && tb.status !== "solved" && tb.status !== "closed" ? 0 : 1;
+          return openA - openB || (tb?.created_at ?? "").localeCompare(ta?.created_at ?? "");
+        });
+      const first = serious[0] ?? custHolds[0];
       const alsoDisputed = disputeByInvoice.get(inv.invoice_id) ?? [];
       return {
         ...base,
