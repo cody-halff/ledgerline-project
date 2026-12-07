@@ -170,7 +170,11 @@ export default async function OverviewPage() {
             <dl className="divide-y divide-rule rounded-lg border border-rule bg-surface text-[13px]">
               <Fact term="Sent to a top account unread" value={String(s.topAccountSentUnread)} note="Must be 0" />
               <Fact term="Sending without review" value={String(s.autoSend)} note="Off until drafts are rarely edited" />
-              <Fact term="Reminders due, needing approval" value={String((s.toApprove ?? 0) + s.personRead)} />
+              <Fact
+                term="Reminders to send"
+                value={String(s.reminders?.toSend ?? (s.toApprove ?? 0) + s.personRead)}
+                note={s.reminders ? `${s.reminders.sent} sent, ${s.reminders.edited} of them edited first` : undefined}
+              />
               <Fact
                 term="Receipts read through"
                 value={shortDate(run.feed_date) || "No file"}

@@ -4,6 +4,7 @@ import { Shell } from "@/components/Shell";
 import { pct, usd } from "@/lib/format";
 import { GROUP_STYLE, isGroup } from "@/lib/groups";
 import { getLatestRun, getStates } from "@/lib/read";
+import { isReminderStage } from "@/lib/templates";
 import type { Group, InvoiceState } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -47,6 +48,8 @@ function toRow(s: InvoiceState): Row {
     match: d.match_confidence ? `${d.match_how}, ${String(d.match_confidence).replace("_", " ")}` : null,
     tickets: tickets.length ? tickets.map((t) => `${t.ticket_id} (${t.created}, ${t.status})`).join("; ") : null,
     review: str(d.review),
+    email:
+      (s.grp === "clear_to_chase" || s.grp === "needs_person") && isReminderStage(s.stage) ? `/reminders?invoice=${s.invoice_id}` : null,
     flags: Array.isArray(d.hold_flags) && d.hold_flags.length ? (d.hold_flags as string[]).join(", ") : null,
     writeoff_in: d.days_to_writeoff === undefined ? null : Number(d.days_to_writeoff),
   };
@@ -83,6 +86,7 @@ const C = {
   tickets: { key: "tickets", label: "Tickets" },
   flags: { key: "flags", label: "Escalation type" },
   review: { key: "review", label: "Reader check", filter: true },
+  email: { key: "email", label: "Reminder", type: "link", linkLabel: "Email" },
   writeoff_in: { key: "writeoff_in", label: "Days to write-off", type: "number" },
 } satisfies Record<string, Column>;
 
@@ -94,8 +98,8 @@ const COLUMNS: Record<Group | "all", Column[]> = {
   disputed: [...LEAD, C.reason, C.tickets, C.review, ...TAIL, C.escalation],
   on_hold: [...LEAD, C.flags, C.reason, C.tickets, C.review, ...TAIL],
   cash_to_apply: [...LEAD, C.receipt, C.received, C.receipt_amount, C.payer, C.memo, C.match, C.reason, ...TAIL],
-  clear_to_chase: [...LEAD, C.stage, C.reason, ...TAIL],
-  needs_person: [...LEAD, C.stage, C.reason, ...TAIL],
+  clear_to_chase: [...LEAD, C.stage, C.email, C.reason, ...TAIL],
+  needs_person: [...LEAD, C.stage, C.email, C.reason, ...TAIL],
   failed_card: [...LEAD, C.writeoff_in, C.reason, ...TAIL],
   not_due: [C.customer, C.invoice, C.amount, C.due, C.reason, C.issued, C.type, C.pays_by, C.plan, C.arr, C.top, C.am, C.contact],
 };

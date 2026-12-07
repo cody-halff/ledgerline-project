@@ -21,6 +21,7 @@ export type RunSummary = {
   aiReads: number;
   readComparison?: { both: string[]; aiOnly: string[]; ruleOnly: string[] };
   reader?: { tag: string; stale: number };
+  reminders?: { toSend: number; sent: number; edited: number; skipped: number };
   review?: { threshold: number; toReview: number; toReviewAmount: number; confirmed: number; rejected: number };
   topAccountSentUnread: number;
 };

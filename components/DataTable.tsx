@@ -10,7 +10,9 @@ export type Row = Record<string, Cell>;
 export type Column = {
   key: string;
   label: string;
-  type?: "text" | "money" | "number" | "date" | "group" | "bool" | "long" | "pct";
+  type?: "text" | "money" | "number" | "date" | "group" | "bool" | "long" | "pct" | "link";
+  /** For a link column: the words on the link. The cell holds the address. */
+  linkLabel?: string;
   /** Offer a drop-down filter of this column's values. */
   filter?: boolean;
   /** Show the column total in the footer. */
@@ -234,6 +236,20 @@ export function DataTable({
                           <span aria-hidden className={`inline-block h-2.5 w-2.5 rounded-sm ${g.bg}`} />
                           {g.label}
                         </Link>
+                      </td>
+                    );
+                  }
+                  if (c.type === "link") {
+                    return (
+                      <td key={c.key} className="whitespace-nowrap px-3 py-1.5">
+                        {v && (
+                          <Link
+                            href={String(v)}
+                            className="inline-flex h-7 items-center rounded-md bg-ink px-2.5 text-[12px] font-medium text-surface hover:opacity-90"
+                          >
+                            {c.linkLabel ?? "Open"}
+                          </Link>
+                        )}
                       </td>
                     );
                   }

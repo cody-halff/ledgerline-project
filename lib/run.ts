@@ -4,6 +4,7 @@ import { runEngine } from "./engine/sort";
 import { summarise } from "./engine/summary";
 import { readTicketByRule } from "./engine/tickets";
 import { readerTag } from "./ai/read-tickets";
+import { dueDrafts, getReminderRows, reminderCounts } from "./reminders";
 import type { Contact, Customer, Invoice, Payment, Settings, Ticket, TicketRead } from "./types";
 
 export async function getSettings(): Promise<Settings> {
@@ -204,6 +205,7 @@ export async function executeRun() {
     aiReads: tickets.filter((t) => aiById.has(t.ticket_id)).length,
     readComparison: comparison,
     reader: { tag: readerTag(), stale: staleReads },
+    reminders: reminderCounts(dueDrafts(out.states, settings), await getReminderRows()),
     review,
     topAccountSentUnread: 0,
   };

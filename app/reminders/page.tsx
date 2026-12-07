@@ -1,0 +1,140 @@
+import { ReminderList, type ReminderItem } from "@/components/ReminderList";
+import { Shell } from "@/components/Shell";
+import { db } from "@/lib/db";
+import { dayCount, pct, shortDate, usd } from "@/lib/format";
+import { getLatestRun, getStates, getTicketsForCustomers } from "@/lib/read";
+import { dueDrafts, getReminderRows } from "@/lib/reminders";
+import { getSettings } from "@/lib/run";
+import type { TicketRead } from "@/lib/types";
+
+export const dynamic = "force-dynamic";
+
+type D = Record<string, unknown>;
+
+const STAGE_LABEL: Record<string, string> = {
+  courtesy: "Courtesy note",
+  "7-day": "First, 7 days",
+  "21-day": "Second, 21 days",
+  "45-day": "Final, 45 days",
+};
+
+function readLabel(r: TicketRead | undefined): string {
+  if (!r) return "not read";
+  const parts: string[] = [];
+  if (r.is_dispute) parts.push(`disputes ${r.invoice_ref ?? "a bill"}`);
+  if (r.hold_flags?.length) parts.push(r.hold_flags.join(", "));
+  if (r.is_complaint && parts.length === 0) parts.push("complaint");
+  return parts.length ? parts.join("; ") : "nothing for finance";
+}
+
+export default async function RemindersPage(props: { searchParams: Promise<{ invoice?: string }> }) {
+  const { invoice } = await props.searchParams;
+  const run = await getLatestRun();
+  if (!run) {
+    return (
+      <Shell run={null} current="reminders">
+        <h1 className="text-xl font-semibold tracking-tight">Reminders to send</h1>
+        <p className="mt-2 text-[13px] text-muted">Load the data room from the overview first.</p>
+      </Shell>
+    );
+  }
+  const [settings, states, rows] = await Promise.all([getSettings(), getStates(), getReminderRows()]);
+  const due = dueDrafts(states, settings);
+  const done = new Map(rows.map((r) => [`${r.invoice_id}|${r.stage}`, r]));
+
+  const customerIds = [...new Set(due.map((d) => d.state.customer_id))];
+  const tickets = await getTicketsForCustomers(customerIds);
+  const ticketsByCustomer = new Map<string, D[]>();
+  for (const t of tickets) ticketsByCustomer.set(String(t.customer_id), [...(ticketsByCustomer.get(String(t.customer_id)) ?? []), t]);
+  const reads = new Map<string, TicketRead>();
+  const ticketIds = tickets.map((t) => String(t.ticket_id));
+  for (let i = 0; i < ticketIds.length; i += 150) {
+    const { data, error } = await db().from("ticket_reads").select("*").in("ticket_id", ticketIds.slice(i, i + 150));
+    if (error) throw new Error(error.message);
+    for (const r of (data ?? []) as TicketRead[]) reads.set(r.ticket_id, r);
+  }
+  const stamp = (v: unknown) => String(v ?? "").replace("T", " ");
+  const day = (v: unknown) => shortDate(stamp(v).slice(0, 10));
+
+  const items: ReminderItem[] = due
+    .map(({ state, draft }) => {
+      const d = state.detail as D;
+      const row = done.get(`${draft.invoice_id}|${draft.stage}`);
+      const stale = ((d.stale_contacts as D[] | undefined) ?? []).map((c) => String(c.name));
+      const amount = Number(d.amount ?? 0);
+      const item: ReminderItem = {
+        invoice_id: state.invoice_id,
+        customer: String(d.customer_name ?? ""),
+        amount: usd(amount),
+        amountText: draft.amount_text,
+        due: shortDate(String(d.due_date ?? "")),
+        late: dayCount(state.days_past_due),
+        stage: STAGE_LABEL[draft.stage] ?? draft.stage,
+        template: draft.template,
+        reason: state.grp === "needs_person" ? state.reason : null,
+        to_name: draft.to_name,
+        to_email: draft.to_email,
+        left: stale.length ? stale.join(", ") : null,
+        account: [
+          { label: "Plan", value: String(d.plan ?? "") },
+          { label: "ARR", value: d.arr === null || d.arr === undefined ? "" : usd(Number(d.arr)) },
+          { label: "Top account", value: state.top_account ? "Yes" : "No" },
+          { label: "Account manager", value: String(d.account_manager ?? "") },
+          { label: "Pays by", value: String(d.payment_method ?? "") },
+          { label: "Invoice type", value: String(d.invoice_type ?? "") },
+        ].filter((a) => a.value),
+        subject: row?.subject ?? draft.subject,
+        body: row?.body ?? draft.body,
+        caution: draft.caution,
+        placeholderLink: settings.payment_link_base,
+        status: row ? (row.status === "sent" ? "sent" : "skipped") : "to_send",
+        doneAt: row ? shortDate(row.sent_at.slice(0, 10)) : null,
+        edited: row?.edited ?? false,
+        tickets: (ticketsByCustomer.get(state.customer_id) ?? []).slice(0, 8).map((t) => ({
+          ticket_id: String(t.ticket_id),
+          opened: day(t.created_at),
+          subject: String(t.subject ?? ""),
+          status: String(t.status ?? ""),
+          replied: t.first_response_at ? day(t.first_response_at) : "No reply recorded",
+          read: readLabel(reads.get(String(t.ticket_id))),
+        })),
+      };
+      return { item, amount, late: state.days_past_due };
+    })
+    // Overdue first, largest first; then the courtesy notes.
+    .sort((a, b) => Number(b.late > 0) - Number(a.late > 0) || b.amount - a.amount)
+    .map(({ item }) => item);
+
+  const toSend = due.filter((d) => !done.has(`${d.draft.invoice_id}|${d.draft.stage}`));
+  const toSendAmount = toSend.reduce((a, d) => a + Number((d.state.detail as D).amount ?? 0), 0);
+  const sent = rows.filter((r) => r.status === "sent");
+  const edited = sent.filter((r) => r.edited).length;
+
+  return (
+    <Shell run={run} current="reminders">
+      <h1 className="text-xl font-semibold tracking-tight">Reminders to send</h1>
+      <p className="text-[13px] text-muted">
+        Each draft is Ledgerline&apos;s own template, filled in. Edit it here, open it in your mail program, send, then mark it sent.
+      </p>
+      <section aria-label="Key figures" className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Tile label="To send" value={String(toSend.length)} note={`${usd(toSendAmount)} across these invoices`} />
+        <Tile label="Sent" value={String(sent.length)} note={rows.length > sent.length ? `${rows.length - sent.length} not sent` : "From your own mail"} />
+        <Tile label="Edited before sending" value={sent.length ? pct(edited, sent.length) : "No data"} note="Low for two weeks: courtesy and first can send unreviewed" />
+        <Tile label="Sending without review" value={settings.auto_send_stages.length ? settings.auto_send_stages.join(", ") : "Off"} note="Every reminder is read by a person" />
+      </section>
+      <div className="mt-6">
+        <ReminderList items={items} openId={invoice ?? null} />
+      </div>
+    </Shell>
+  );
+}
+
+function Tile({ label, value, note }: { label: string; value: string; note: string }) {
+  return (
+    <div className="rounded-lg border border-rule bg-surface px-4 py-3">
+      <p className="text-[13px] text-muted">{label}</p>
+      <p className="mt-1 text-2xl font-semibold tracking-tight">{value}</p>
+      <p className="mt-0.5 text-[12px] text-muted">{note}</p>
+    </div>
+  );
+}

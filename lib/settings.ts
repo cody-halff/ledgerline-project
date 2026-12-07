@@ -15,6 +15,9 @@ export const DEFAULT_SETTINGS: Settings = {
   hold_lookback_days: 90,
   // A person checks every AI read that holds this much or more. Lower it to check more, raise it as trust builds.
   review_threshold: 5000,
+  sender_name: "Priya",
+  // Made up: the data room has no payment links. Replace with the real hosted-invoice address.
+  payment_link_base: "https://pay.ledgerline.example/",
 };
 
 export const SETTING_META: Record<keyof Settings, { label: string; description: string }> = {
@@ -66,5 +69,13 @@ export const SETTING_META: Record<keyof Settings, { label: string; description: 
   review_threshold: {
     label: "Value above which a person checks the AI Reader",
     description: "A ticket read that holds invoices worth this much or more is confirmed or corrected by a person.",
+  },
+  sender_name: {
+    label: "Name that signs reminders",
+    description: "Used where a template signs off with a person's name.",
+  },
+  payment_link_base: {
+    label: "Payment link address",
+    description: "The invoice number is added to the end. A placeholder until the real hosted-invoice address is known.",
   },
 };

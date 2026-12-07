@@ -122,4 +122,6 @@ export type Settings = {
   dispute_clock_days: number;
   hold_lookback_days: number;
   review_threshold: number;
+  sender_name: string;
+  payment_link_base: string;
 };
