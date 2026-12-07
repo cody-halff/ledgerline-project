@@ -73,6 +73,58 @@ Ledgerline Accounts Receivable`,
 
 export const isReminderStage = (s: unknown): s is ReminderStage => typeof s === "string" && s in TEMPLATES;
 
+export type CardStage = "card" | "card-last";
+export type DraftStage = ReminderStage | CardStage;
+
+/**
+ * Failed-card notices. These are NOT Ledgerline templates: the finance template library has none for a
+ * failed card, so this wording was drafted for the tool. It makes no threat (the collections policy
+ * forbids threatening suspension without the VP Finance's sign-off) and it cannot be sent until the
+ * VP Finance has approved it. A person sends every one; it is never automatic.
+ */
+export const CARD_TEMPLATES: Record<CardStage, { name: string; subject: string; body: string }> = {
+  card: {
+    name: "Failed-card notice (draft wording)",
+    subject: "We couldn't charge your card for invoice {{invoice_number}}",
+    body: `Hi {{first_name}},
+
+We tried to charge the card on file for invoice {{invoice_number}} ({{amount}}) on {{due_date}} and the payment didn't go through. This usually means the card has expired or been replaced.
+
+You can update the card, or pay another way, here: {{payment_link}}
+
+If you think the charge did go through, or something on the invoice looks wrong, just reply and we'll look into it.
+
+Thanks,
+{{sender_name}}
+Ledgerline Billing`,
+  },
+  "card-last": {
+    name: "Failed-card notice, second and last (draft wording)",
+    subject: "Invoice {{invoice_number}} is still unpaid: card not charged",
+    body: `Hi {{first_name}},
+
+I'm following up on invoice {{invoice_number}} for {{amount}}. We still haven't been able to charge the card on file, and the invoice has been unpaid since {{due_date}}.
+
+I know card details change and these notices can go to someone who has moved on. If that's what happened, let me know who should be getting our invoices and I'll update the billing contact for {{company}}.
+
+You can update the card, or pay another way, here: {{payment_link}}
+
+If it would be easier to sort out by phone, reply with a good time and I'll call.
+
+Thanks,
+{{sender_name}}
+Ledgerline Billing`,
+  },
+};
+export const isCardStage = (s: unknown): s is CardStage => typeof s === "string" && s in CARD_TEMPLATES;
+
+/** Which failed-card notice is due, if any: none in the first days after the failure, none once past the write-off age. */
+export function cardStageFor(daysPastDue: number, settings: Settings): CardStage | null {
+  const daysLeft = settings.writeoff_days - daysPastDue;
+  if (daysLeft <= 0 || daysPastDue < settings.card_notice_after_days) return null;
+  return daysLeft <= settings.writeoff_warning_days ? "card-last" : "card";
+}
+
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 export const longDate = (iso: string) => (iso ? `${MONTHS[+iso.slice(5, 7) - 1]} ${+iso.slice(8, 10)}, ${iso.slice(0, 4)}` : "");
 export const money = (n: number) =>
@@ -80,7 +132,7 @@ export const money = (n: number) =>
 
 export type Draft = {
   invoice_id: string;
-  stage: ReminderStage;
+  stage: DraftStage;
   template: string;
   to_name: string | null;
   to_email: string | null;
@@ -93,8 +145,9 @@ export type Draft = {
 
 /** Fills the stage's template for one invoice. Pure: the same invoice always gives the same draft. */
 export function buildDraft(state: InvoiceState, settings: Settings): Draft | null {
-  if (!isReminderStage(state.stage)) return null;
-  const t = TEMPLATES[state.stage];
+  const stage: DraftStage | null = state.grp === "failed_card" ? cardStageFor(state.days_past_due, settings) : isReminderStage(state.stage) ? state.stage : null;
+  if (!stage) return null;
+  const t: { name: string; subject: string; body: string; caution?: string } = isCardStage(stage) ? CARD_TEMPLATES[stage] : TEMPLATES[stage];
   const d = state.detail as Record<string, unknown>;
   const recipient = d.recipient as { name?: string; email?: string } | null | undefined;
   const amount = money(Number(d.amount ?? 0));
@@ -110,7 +163,7 @@ export function buildDraft(state: InvoiceState, settings: Settings): Draft | nul
   const fill = (text: string) => text.replace(/\{\{(\w+)\}\}/g, (_m, key: string) => values[key] ?? `{{${key}}}`);
   return {
     invoice_id: state.invoice_id,
-    stage: state.stage,
+    stage,
     template: t.name,
     to_name: recipient?.name ?? null,
     to_email: recipient?.email ?? null,

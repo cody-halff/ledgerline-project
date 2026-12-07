@@ -139,4 +139,9 @@ export type Settings = {
   person_only_alert_per_week: number;
   /** The date up to which reminders sent outside the tool are on record. Empty: nothing loaded yet. */
   reminder_history_through: string;
+  /** The failed-card notice is the tool's own draft wording, not a Ledgerline template. Nothing goes out until the VP Finance approves it. */
+  card_notice_approved: "yes" | "no";
+  card_notice_after_days: number;
+  /** Where the weekly note for the COO goes. Empty: not set. */
+  weekly_note_to: string;
 };

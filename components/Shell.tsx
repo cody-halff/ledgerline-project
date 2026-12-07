@@ -36,6 +36,7 @@ export function Shell({
         </div>
         <nav aria-label="Main" className="flex flex-wrap gap-x-1 gap-y-0.5 px-2 pb-3 md:block md:space-y-0.5">
           {item("/", "overview", "Overview")}
+          {item("/targets", "targets", "Against the targets")}
           {item("/group/all", "all", "All open invoices", run?.summary.open)}
           <p className="hidden px-2.5 pt-4 pb-1 text-[12px] text-muted md:block">Invoices by group</p>
           {GROUP_ORDER.map((g) =>

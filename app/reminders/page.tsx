@@ -1,8 +1,10 @@
 import Link from "next/link";
+import { Tile } from "@/components/Tile";
 import { DunningPanel, type DunningStage } from "@/components/DunningPanel";
 import { ReminderList, type ReminderItem } from "@/components/ReminderList";
 import { emailStatus } from "@/lib/email";
-import { TEMPLATES, type ReminderStage } from "@/lib/templates";
+import { CARD_TEMPLATES, isCardStage, TEMPLATES, type ReminderStage } from "@/lib/templates";
+import { CardNoticePanel } from "@/components/CardNoticePanel";
 import { Shell } from "@/components/Shell";
 import { db } from "@/lib/db";
 import { dayCount, pct, shortDate, usd } from "@/lib/format";
@@ -20,6 +22,8 @@ const STAGE_LABEL: Record<string, string> = {
   "7-day": "First, 7 days",
   "21-day": "Second, 21 days",
   "45-day": "Final, 45 days",
+  card: "Failed-card notice",
+  "card-last": "Failed-card notice, last",
 };
 
 function readLabel(r: TicketRead | undefined): string {
@@ -45,6 +49,7 @@ export default async function RemindersPage(props: { searchParams: Promise<{ inv
   const [settings, states, rows] = await Promise.all([getSettings(), getStates(), getReminderRows()]);
   const due = classify(dueDrafts(states, settings), rows, settings);
   const historyLoaded = Boolean(settings.reminder_history_through);
+  const cardApproved = settings.card_notice_approved === "yes";
 
   const customerIds = [...new Set(due.map((d) => d.state.customer_id))];
   const tickets = await getTicketsForCustomers(customerIds);
@@ -88,7 +93,7 @@ export default async function RemindersPage(props: { searchParams: Promise<{ inv
           { label: "Invoice type", value: String(d.invoice_type ?? "") },
           { label: "Ledger status", value: String(d.invoice_status ?? "") },
           { label: "Pays by", value: String(d.payment_method ?? "") },
-          { label: "Group", value: state.grp === "needs_person" ? "Needs a person" : "Clear to chase" },
+          { label: "Group", value: state.grp === "needs_person" ? "Needs a person" : state.grp === "failed_card" ? "Failed card" : "Clear to chase" },
           { label: "Reminder due", value: STAGE_LABEL[draft.stage] ?? draft.stage },
           {
             label: "Earlier reminders",
@@ -110,8 +115,13 @@ export default async function RemindersPage(props: { searchParams: Promise<{ inv
         body: row?.body ?? draft.body,
         caution: draft.caution,
         placeholderLink: settings.payment_link_base,
-        status,
-        waitingNote: status === "waiting" && last && notBefore ? `Last reminder ${shortDate(last.sent_at.slice(0, 10))}. Not before ${shortDate(notBefore)}` : null,
+        status: status === "to_send" && isCardStage(draft.stage) && !cardApproved ? "awaiting" : status,
+        waitingNote:
+          status === "to_send" && isCardStage(draft.stage) && !cardApproved
+            ? "Wording not yet approved by the VP Finance"
+            : status === "waiting" && last && notBefore
+              ? `Last reminder ${shortDate(last.sent_at.slice(0, 10))}. Not before ${shortDate(notBefore)}`
+              : null,
         historyWarning: historyLoaded ? null : "No record of reminders sent before the tool has been loaded. Check the ar@ sent folder before sending this.",
         doneAt: row ? shortDate(row.sent_at.slice(0, 10)) : null,
         edited: row?.edited ?? false,
@@ -140,7 +150,9 @@ export default async function RemindersPage(props: { searchParams: Promise<{ inv
     .sort((a, b) => Number(b.late > 0) - Number(a.late > 0) || b.amount - a.amount)
     .map(({ item }) => item);
 
-  const toSend = due.filter((d) => d.status === "to_send");
+  const cardDue = due.filter((d) => d.status === "to_send" && isCardStage(d.draft.stage));
+  const cardDueAmount = cardDue.reduce((a, d) => a + Number((d.state.detail as D).amount ?? 0), 0);
+  const toSend = due.filter((d) => d.status === "to_send" && (cardApproved || !isCardStage(d.draft.stage)));
   const toSendAmount = toSend.reduce((a, d) => a + Number((d.state.detail as D).amount ?? 0), 0);
   const sent = rows.filter((r) => r.status === "sent" && r.delivery !== "before_tool");
   const edited = sent.filter((r) => r.edited).length;
@@ -220,18 +232,24 @@ export default async function RemindersPage(props: { searchParams: Promise<{ inv
         <DunningPanel stages={stages} email={{ connected: email.connected, live: email.live, inbox: maskedInbox }} queued={queued} blocked={blocked} waitHours={settings.auto_send_wait_hours} />
       </div>
       <div className="mt-6">
+        <CardNoticePanel
+          approved={cardApproved}
+          due={cardDue.length}
+          dueAmount={usd(cardDueAmount)}
+          writtenOff={
+            run.summary.writeoffs
+              ? `Written off unpaid in the last full year: ${usd(run.summary.writeoffs.lastYear.amount)} on ${run.summary.writeoffs.lastYear.invoices} card invoices`
+              : null
+          }
+          wording={[
+            { ...CARD_TEMPLATES.card, when: `From ${settings.card_notice_after_days} days after the charge fails` },
+            { ...CARD_TEMPLATES["card-last"], when: `In the last ${settings.writeoff_warning_days} days before write-off at ${settings.writeoff_days} days` },
+          ]}
+        />
+      </div>
+      <div className="mt-6">
         <ReminderList items={items} openId={invoice ?? null} canSend={email.ready} sendLabel={email.live ? "Send" : "Send to the test inbox"} />
       </div>
     </Shell>
-  );
-}
-
-function Tile({ label, value, note }: { label: string; value: string; note: string }) {
-  return (
-    <div className="rounded-lg border border-rule bg-surface px-4 py-3">
-      <p className="text-[13px] text-muted">{label}</p>
-      <p className="mt-1 text-2xl font-semibold tracking-tight">{value}</p>
-      <p className="mt-0.5 text-[12px] text-muted">{note}</p>
-    </div>
   );
 }

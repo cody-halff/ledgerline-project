@@ -23,8 +23,12 @@ export type RunSummary = {
   reader?: { tag: string; stale: number };
   personOnly?: { thisWeek: number; alertAt: number };
   history?: { month: string; overdue: number; invoices: number }[];
+  /** Card invoices written off unpaid, by the year in which they reached the write-off age. */
+  writeoffs?: { lastYear: { invoices: number; amount: number }; yearBefore: { invoices: number; amount: number } };
+  /** Reminders a week over the last 12 months, counted from the ledger: invoices still unpaid at each stage. */
+  volumes?: { courtesy: number; first: number; second: number; final: number; personOnly: number; cardFailures: number; receipts: number };
   disputes?: { toDecide: number; toApprove: number; toReissue: number; pastClock: number; notSent: number; corrected: number; stands: number };
-  reminders?: { toSend: number; waiting?: number; sent: number; edited: number; skipped: number; beforeTool?: number };
+  reminders?: { toSend: number; cardNotices?: number; cardAwaitingApproval?: number; waiting?: number; sent: number; edited: number; skipped: number; beforeTool?: number };
   review?: { threshold: number; toReview: number; toReviewAmount: number; confirmed: number; rejected: number; passAgreed?: number; passMissed?: number; readTwice?: number; disagreed?: number; disagreedHolding?: number };
   unplaced?: { count: number; amount: number; ids: string[] };
   topAccountSentUnread: number;

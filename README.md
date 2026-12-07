@@ -16,7 +16,7 @@ reason, an owner and a next step.
 | 1 | Has money that could be for this invoice already arrived? | Cash to apply | Held. A person applies the receipt. |
 | 2 | Legal, regulator, chargeback or cancellation ticket, or an open complaint? | On hold | Held. Head of Support. |
 | 3 | Is the customer disputing this invoice, or the same recurring charge? | Disputed | Held. Brief to the account manager, three-day clock. |
-| 4 | Did the card payment fail? | Failed card | Not chased by reminder. |
+| 4 | Did the card payment fail? | Failed card | Card notice, sent by a person once the wording is approved. |
 | 5 | More than 5 days before the due date? | Not due yet | Nothing. |
 | 6 | Top-50 account, final notice, or over 90 days? | Needs a person | Draft only. A person sends. |
 | 7 | Otherwise | Clear to chase | Reminder drafted from Ledgerline's own template. |
@@ -29,7 +29,7 @@ reason, an owner and a next step.
 | Summarising a dispute for the account manager | AI | Same. |
 | Checking a person's edit to a reminder for threats or wrong facts | AI | Only on edited wording. |
 | Sorting, stages, payment matching, credit arithmetic, who may send what | Code | Must be the same every time and explainable line by line. |
-| Reminder wording | Ledgerline's templates, filled by code | No AI-written text reaches a customer. |
+| Reminder wording | Ledgerline's templates, filled by code | No AI-written text reaches a customer. The failed-card notice is the one draft written for the tool; the VP Finance approves it first. |
 | Deciding a dispute, approving a credit, applying cash, second and final reminders, anything to a top-50 account | A person | The COO's conditions. |
 
 ## Safeguards
@@ -46,10 +46,12 @@ reason, an owner and a next step.
 ## Evidence
 
 - `AUDIT.md`: the app audit, every check, each bug found and fixed.
-- `npx tsx scripts/audit.ts`: 100 checks of the rules and arithmetic. Needs no database or key.
+- `npx tsx scripts/audit.ts`: 122 checks of the rules and arithmetic. Needs no database or key.
 - `npx tsx scripts/backtest.ts`: 2,559 past receipts replayed through the payment check, as they are
   and deliberately damaged. No wrong invoice proposed in either.
 - The app's "What it gets wrong" page: every error found on the data room records and what was done.
+- The app's "Against the targets" page: each of the COO's targets with where it stands, the hours
+  model and what moves the overdue balance. A note with the same figures goes to the COO on Mondays.
 
 ## Run it
 
@@ -83,5 +85,5 @@ reason, an owner and a next step.
 
 ## Not built
 
-Logins; connections to QuickBooks and the ar@ mailbox; a message for failed cards; reading customer
-replies; attaching the invoice PDF. Each is on the Help page with what it needs.
+Logins; connections to QuickBooks and the ar@ mailbox; reading customer replies; attaching the
+invoice PDF. Each is on the Help page with what it needs.

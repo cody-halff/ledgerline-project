@@ -47,7 +47,7 @@ export type ReminderItem = {
   body: string;
   caution: string | null;
   placeholderLink: string | null;
-  status: "to_send" | "sent" | "skipped" | "waiting";
+  status: "to_send" | "sent" | "skipped" | "waiting" | "awaiting";
   waitingNote: string | null;
   historyWarning: string | null;
   doneAt: string | null;
@@ -61,6 +61,7 @@ export type ReminderItem = {
 const TABS: { key: ReminderItem["status"]; label: string; empty: string }[] = [
   { key: "to_send", label: "To send", empty: "No reminders are due." },
   { key: "waiting", label: "Inside the gap", empty: "No reminder is waiting on the minimum gap since the last one." },
+  { key: "awaiting", label: "Failed cards: wording to approve", empty: "No failed-card notice is waiting for its wording to be approved." },
   { key: "sent", label: "Sent", empty: "Nothing marked as sent yet." },
   { key: "skipped", label: "Not sent", empty: "Nothing has been skipped." },
 ];
@@ -195,7 +196,7 @@ export function ReminderList({
   return (
     <div>
       <div role="tablist" aria-label="Reminders by status" className="flex flex-wrap gap-1 border-b border-rule">
-        {TABS.map((t) => (
+        {TABS.filter((t) => t.key !== "awaiting" || items.some((i) => i.status === "awaiting")).map((t) => (
           <button
             key={t.key}
             role="tab"
@@ -228,7 +229,7 @@ export function ReminderList({
                 <th className={th}>Status</th>
                 <th className={th}>Reminder</th>
                 <th className={th}>To</th>
-                {tab !== "to_send" && <th className={th}>{tab === "sent" ? "Sent" : tab === "waiting" ? "Why it waits" : "Decided"}</th>}
+                {tab !== "to_send" && <th className={th}>{tab === "sent" ? "Sent" : tab === "waiting" || tab === "awaiting" ? "Why it waits" : "Decided"}</th>}
                 {tab === "sent" && <th className={th}>Edited</th>}
                 {tab === "sent" && <th className={th}>How</th>}
                 <th className={th}>
@@ -276,11 +277,11 @@ export function ReminderList({
                         {i.auto && i.status === "to_send" && <span className="ml-1.5 text-[12px] font-medium text-cash">Automatic</span>}
                       </td>
                       <td className={td}>{i.to_name ?? <span className="font-medium text-card">No contact</span>}</td>
-                      {tab !== "to_send" && <td className={`${td} whitespace-nowrap`}>{tab === "waiting" ? i.waitingNote : i.doneAt}</td>}
+                      {tab !== "to_send" && <td className={`${td} whitespace-nowrap`}>{tab === "waiting" || tab === "awaiting" ? i.waitingNote : i.doneAt}</td>}
                       {tab === "sent" && <td className={td}>{i.edited ? "Yes" : "No"}</td>}
                       {tab === "sent" && <td className={`${td} whitespace-nowrap`}>{i.how}</td>}
                       <td className={`${td} text-right whitespace-nowrap`}>
-                        {i.status === "waiting" ? null : i.status === "to_send" ? (
+                        {i.status === "waiting" || i.status === "awaiting" ? null : i.status === "to_send" ? (
                           <button
                             onClick={(ev) => {
                               ev.stopPropagation();
@@ -358,6 +359,8 @@ export function ReminderList({
                                 <p className="mt-3 pl-[5.25rem] text-muted">
                                   {i.status === "sent"
                                     ? `Marked sent ${i.doneAt}. This is the wording that went.`
+                                    : i.status === "awaiting"
+                                      ? "This is draft wording written for the tool, not a Ledgerline template. It cannot be sent until the VP Finance approves it, above."
                                     : i.status === "waiting"
                                       ? `${i.waitingNote}. This is the draft that will be due then.`
                                       : `Marked not to send ${i.doneAt}.`}

@@ -62,6 +62,12 @@ const EDITABLE: Partial<Record<keyof Settings, (v: unknown) => unknown>> = {
   top_account_count: whole(0, 500),
   escalate_after_days: whole(30, 365),
   hold_lookback_days: whole(7, 365),
+  card_notice_after_days: whole(0, 60),
+  weekly_note_to: (v) => {
+    const to = String(v ?? "").trim().slice(0, 200);
+    if (to && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) throw new Error("Enter one email address, or leave it empty.");
+    return to;
+  },
   sender_name: (v) => {
     const name = String(v ?? "").trim().slice(0, 60);
     if (!name) throw new Error("Enter a name.");

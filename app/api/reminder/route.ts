@@ -4,8 +4,9 @@ import { sendEmail } from "@/lib/email";
 import { db } from "@/lib/db";
 import { getLatestRun, getStates } from "@/lib/read";
 import { dueDrafts, getReminderRows, reminderCounts } from "@/lib/reminders";
-import { getSettings } from "@/lib/run";
-import { longDate } from "@/lib/templates";
+import { executeRun, getSettings } from "@/lib/run";
+import { SETTING_META } from "@/lib/settings";
+import { CARD_TEMPLATES, isCardStage, longDate } from "@/lib/templates";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -20,6 +21,7 @@ const same = (a: string, b: string) => a.replace(/\s+/g, " ").trim() === b.repla
  *   undo    - clears a sent or skipped mark.
  *   send    - the tool sends this one draft through the email service. Edited wording is checked first.
  *   send_batch - the tool sends every reminder whose stage is set to automatic, template wording only.
+ *   approve_card_wording / withdraw_card_wording - the VP Finance approves the failed-card wording, or takes that back.
  * While the email service is in test mode, every message goes to the test inbox (see lib/email.ts).
  */
 export async function POST(request: Request) {
@@ -35,8 +37,23 @@ export async function POST(request: Request) {
     };
     const action = String(body.action ?? "");
     const invoiceId = String(body.invoice_id ?? "");
-    if (!["check", "sent", "skipped", "undo", "send", "send_batch"].includes(action)) throw new Error("Unknown action.");
+    if (!["check", "sent", "skipped", "undo", "send", "send_batch", "approve_card_wording", "withdraw_card_wording"].includes(action)) throw new Error("Unknown action.");
     const supa = db();
+    if (action === "approve_card_wording" || action === "withdraw_card_wording") {
+      // The failed-card notice is the tool's own draft, so the VP Finance approves the wording before any goes out.
+      const value = action === "approve_card_wording" ? "yes" : "no";
+      const up = await supa
+        .from("settings")
+        .upsert({ key: "card_notice_approved", value, label: SETTING_META.card_notice_approved.label, description: SETTING_META.card_notice_approved.description });
+      if (up.error) throw new Error(up.error.message);
+      await supa.from("events").insert({
+        actor: "VP Finance",
+        action: value === "yes" ? "card_wording_approved" : "card_wording_approval_withdrawn",
+        detail: { wording: Object.values(CARD_TEMPLATES).map((t) => ({ name: t.name, subject: t.subject, body: t.body })) },
+      });
+      await executeRun();
+      return Response.json({ ok: true, approved: value === "yes" });
+    }
     const [settings, states] = await Promise.all([getSettings(), getStates()]);
     const due = dueDrafts(states, settings);
     const finish = async (extra: Record<string, unknown> = {}) => {
@@ -55,6 +72,9 @@ export async function POST(request: Request) {
     const found = due.find((d) => d.draft.invoice_id === invoiceId);
     if (!found) throw new Error(`No reminder is due on ${invoiceId}. It may have been paid, disputed or put on hold since the page loaded.`);
     const { draft, state } = found;
+    if (isCardStage(draft.stage) && (action === "send" || action === "sent") && settings.card_notice_approved !== "yes") {
+      throw new Error("The failed-card wording has not been approved by the VP Finance yet, so this notice cannot go out.");
+    }
     const subject = String(body.subject ?? draft.subject).slice(0, 300);
     const text = String(body.body ?? draft.body).slice(0, 6000);
     const edited = !same(subject, draft.subject) || !same(text, draft.body);

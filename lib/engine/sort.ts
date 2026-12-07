@@ -296,8 +296,8 @@ export function runEngine(input: EngineInput): EngineOutput {
         grp: "failed_card",
         rule_id: "failed_card",
         reason: `Card payment failed ${dpd} days ago. ${daysLeft <= 0 ? "Past the automatic write-off age." : `${daysLeft} days until automatic write-off.`}`,
-        owner: urgent ? "AR Specialist" : "Tool",
-        route: urgent ? "Call or email today: write-off is close." : "Card-update email with a payment link.",
+        owner: "AR Specialist",
+        route: urgent ? "Last card notice, and a call: write-off is close." : "Card notice with a link to update the card. A person sends it.",
         detail: { ...detail, days_to_writeoff: daysLeft, writeoff_warning: urgent },
       };
     }

@@ -1,4 +1,5 @@
 import { ReviewList, type ReviewItem } from "@/components/ReviewList";
+import { Tile } from "@/components/Tile";
 import { SpotCheckList, type SpotItem } from "@/components/SpotCheckList";
 import { dueDrafts } from "@/lib/reminders";
 import { getSettings } from "@/lib/run";
@@ -276,15 +277,5 @@ export default async function ReviewPage() {
         <SpotCheckList items={spot} />
       </section>
     </Shell>
-  );
-}
-
-function Tile({ label, value, note }: { label: string; value: string; note: string }) {
-  return (
-    <div className="rounded-lg border border-rule bg-surface px-4 py-3">
-      <p className="text-[13px] text-muted">{label}</p>
-      <p className="mt-1 text-2xl font-semibold tracking-tight">{value}</p>
-      <p className="mt-0.5 text-[12px] text-muted">{note}</p>
-    </div>
   );
 }

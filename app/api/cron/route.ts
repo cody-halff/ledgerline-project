@@ -4,6 +4,7 @@ import { prepareBriefs } from "@/lib/disputes";
 import { getStates } from "@/lib/read";
 import { readPendingTickets } from "@/lib/reader";
 import { executeRun, getSettings } from "@/lib/run";
+import { sendWeeklyNote } from "@/lib/weekly";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -11,7 +12,7 @@ export const maxDuration = 300;
 /**
  * The daily run. Vercel's timer calls this once a day (see vercel.json); the Daily run setting decides
  * whether it does the work that day. In order: read new tickets, sort every open invoice, write dispute
- * briefs, send the automatic reminders that have waited their day.
+ * briefs, send the automatic reminders that have waited their day, and on Mondays send the weekly note.
  */
 async function dailyRun(actor: "timer" | "AR Specialist") {
   const supa = db();
@@ -42,6 +43,16 @@ async function dailyRun(actor: "timer" | "AR Specialist") {
       result.reminders_waiting = b.waiting;
     } catch (e) {
       result.batch_held = e instanceof Error ? e.message : String(e);
+    }
+    // Mondays (Central time): the weekly note for the COO, once.
+    const weekday = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", weekday: "long" }).format(new Date());
+    if (weekday === "Monday") {
+      try {
+        const w = await sendWeeklyNote({ actor, onlyIfDue: true });
+        result.weekly_note = w.sent ? "sent" : w.reason;
+      } catch (e) {
+        result.weekly_note_error = e instanceof Error ? e.message : String(e);
+      }
     }
     await supa.from("events").insert({ actor, action: "daily_run", run_id: run.runId, detail: result });
     return Response.json({ ok: true, ...result });

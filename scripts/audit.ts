@@ -12,7 +12,10 @@ import { runEngine } from "../lib/engine/sort";
 import { readTicketByRule } from "../lib/engine/tickets";
 import { classify, dueDrafts, reminderCounts, stageReadiness, type ReminderRow } from "../lib/reminders";
 import { DEFAULT_SETTINGS, isPlaceholderLink } from "../lib/settings";
-import { buildDraft, TEMPLATES } from "../lib/templates";
+import { buildDraft, CARD_TEMPLATES, cardStageFor, isCardStage, TEMPLATES } from "../lib/templates";
+import { ledgerFigures } from "../lib/engine/ledger";
+import { summarise } from "../lib/engine/summary";
+import { buildTargets, weeklyNote } from "../lib/targets";
 import type { Customer, Invoice, InvoiceState, Payment, Settings, Ticket, TicketRead } from "../lib/types";
 import { detectKind } from "../lib/upload";
 
@@ -124,8 +127,12 @@ eq("clock: three working days from a Thursday skips the weekend", iso(clockDeadl
 eq("clock: from a Saturday counts Monday as day one", iso(clockDeadline("2026-12-12T15:00:00Z", 3)), "2026-12-16");
 
 // ---------- 5. Reminder drafts
-const due = dueDrafts(out.states, s);
-check("drafts: one for every chaseable invoice at a reminder stage", due.length > 0 && due.every((d) => ["clear_to_chase", "needs_person"].includes(d.state.grp)));
+const dueAll = dueDrafts(out.states, s);
+check("drafts: only for chaseable invoices and failed cards", dueAll.length > 0 && dueAll.every((d) => ["clear_to_chase", "needs_person", "failed_card"].includes(d.state.grp)));
+check("drafts: a failed card only ever gets a card notice, and nothing else gets one", dueAll.every((d) => (d.state.grp === "failed_card") === isCardStage(d.draft.stage)));
+check("drafts: all of them, card notices included, have no unfilled fields", dueAll.every((d) => !/\{\{/.test(d.draft.subject + d.draft.body)));
+// The reminder checks below are about the four Ledgerline templates.
+const due = dueAll.filter((d) => !isCardStage(d.draft.stage));
 check("drafts: no unfilled template fields", due.every((d) => !/\{\{/.test(d.draft.subject + d.draft.body)), due.find((d) => /\{\{/.test(d.draft.subject + d.draft.body))?.draft.invoice_id);
 check("drafts: each names its invoice and states its amount", due.every((d) => (d.draft.subject + d.draft.body).includes(d.draft.invoice_id) && d.draft.body.includes(d.draft.amount_text)));
 check("drafts: no recipient is a contact who has left", due.every((d) => !((d.state.detail.stale_contacts as { name: string }[]) ?? []).some((c) => c.name === d.draft.to_name)));
@@ -253,6 +260,56 @@ eq("pay link: the data room placeholder is recognised, a real address is not", [
   const all = loadTickets() as unknown as Ticket[];
   const flagged = all.filter((t) => { const r = readTicketByRule(t); return r !== null && (r.is_dispute || r.hold_flags.length > 0); });
   eq("reader set: keyword rules flag 24 tickets, 6 of them from customers with nothing open", [flagged.length, flagged.filter((t) => !t.customer_id || !custIds.has(t.customer_id)).length], [24, 6]);
+}
+
+// ---------- 13. Failed-card notices
+{
+  const failed = out.states.filter((x) => x.grp === "failed_card");
+  const drafts = failed.map((x) => ({ x, d: buildDraft(x, s) }));
+  const expected = (x: InvoiceState) => {
+    const left = s.writeoff_days - x.days_past_due;
+    return left <= 0 || x.days_past_due < s.card_notice_after_days ? null : left <= s.writeoff_warning_days ? "card-last" : "card";
+  };
+  check("card notice: each failed card gets the right notice, or none in the first days and past the write-off age", drafts.every(({ x, d }) => (d?.stage ?? null) === expected(x)));
+  const made = drafts.flatMap(({ d }) => (d ? [d] : []));
+  check("card notice: some are due on the data room records", made.length > 0, `${made.length}`);
+  check("card notice: every field is filled in", made.every((d) => !/\{\{/.test(d.subject + d.body) && d.body.includes(d.invoice_id) && d.body.includes(d.amount_text)));
+  check("card notice: the wording makes no threat", Object.values(CARD_TEMPLATES).every((t) => !/suspend|collections agency|legal|terminate|final notice/i.test(t.subject + t.body)));
+  eq("card notice: stage boundaries", [cardStageFor(2, s), cardStageFor(3, s), cardStageFor(135, s), cardStageFor(136, s), cardStageFor(149, s), cardStageFor(150, s)], [null, "card", "card", "card-last", "card-last", null]);
+  check("card notice: never marked for automatic sending", failed.every((x) => x.detail.auto_send !== true));
+  const due = dueDrafts(out.states, s);
+  const cards = due.filter((x) => isCardStage(x.draft.stage)).length;
+  eq("card notice: listed with the reminders", cards, made.length);
+  const before = reminderCounts(due, [], s);
+  const after = reminderCounts(due, [], { ...s, card_notice_approved: "yes" });
+  eq("card notice: not counted as work to do until the wording is approved", [before.cardAwaitingApproval, after.toSend - before.toSend, after.cardAwaitingApproval], [made.length, made.length, 0]);
+}
+
+// ---------- 14. Yearly figures and the targets
+{
+  const top = new Set(out.topAccountIds);
+  const receipts = payments.filter((p) => p.method !== "card" && p.received_date > "2025-10-31" && p.received_date <= s.as_of).length;
+  const f = ledgerFigures(invoices as never, receipts, s.as_of, s, top);
+  eq("ledger: card write-offs in the last full year", f.writeoffs.lastYear, { invoices: 47, amount: 71995 });
+  check("ledger: write-offs are all card invoices", invoices.filter((i) => i.status === "written_off").every((i) => i.payment_method === "card"));
+  const v = f.volumes;
+  check("ledger: each later stage has fewer reminders than the one before", v.courtesy > v.first && v.first > v.second && v.second > v.final && v.final > 0, JSON.stringify(v));
+  check("ledger: person-only reminders are at least the second and final ones", v.personOnly >= Math.round((v.second + v.final) * 10) / 10 - 0.11 && v.personOnly <= v.courtesy + v.first + v.second + v.final);
+  const summary = { ...summarise(out.states), history: [], ...f, review: { threshold: 5000, toReview: 14, toReviewAmount: 0, confirmed: 0, rejected: 0 }, personOnly: { thisWeek: 2, alertAt: 10 } };
+  const run = { id: 1, started_at: "", finished_at: "", as_of: s.as_of, feed_date: s.as_of, summary } as never;
+  const t = buildTargets({ run, settings: s, states: out.states, reminders: [], disputes: [], timeLog: [], weeksOfTickets: 17.5, now: Date.parse("2026-12-07T12:00:00Z") });
+  eq("targets: today's hours are the COO's breakdown", t.hours.today, 16);
+  check("targets: the estimate meets the 70% target, with and without full review", t.hours.steady <= 4.8 && t.hours.review <= 4.8 && t.hours.review >= t.hours.steady, `${t.hours.review} / ${t.hours.steady}`);
+  eq("targets: hours are marked as an estimate until time is logged", t.score[0].status, "Estimate");
+  const logged = buildTargets({ run, settings: s, states: out.states, reminders: [], disputes: [], timeLog: [{ replies: 60, chasing: 30 }], weeksOfTickets: 17.5 });
+  eq("targets: logged reply time replaces the assumption and can fail the target", [logged.hours.logged?.minutes, logged.score[0].status], [90, "Off track"]);
+  eq("targets: the overdue pieces add up to all overdue", Math.round(t.overdue.path.reduce((a, p) => a + p.overdue, 0)), 633245);
+  const miss: ReminderRow = { invoice_id: "X", stage: "7-day", status: "skipped", to_name: null, to_email: null, subject: "", body: "", edited: false, tone: null, sent_at: "2026-12-06T10:00:00Z", skip_reason: "already_paid" };
+  const withMiss = buildTargets({ run, settings: s, states: out.states, reminders: [miss], disputes: [], timeLog: [], weeksOfTickets: 17.5 });
+  eq("targets: a reminder stopped because the tool missed a payment fails that condition", [t.score[2].status, withMiss.score[2].status], ["Met", "Off track"]);
+  const note = weeklyNote(t, "https://example.test");
+  check("weekly note: carries every target, the overdue figure and the card write-offs", t.score.every((r) => note.body.includes(r.target)) && note.body.includes("$633,245") && note.body.includes("$71,995"));
+  check("weekly note: plain text with no unfilled values", !/undefined|NaN|null|\{\{/.test(note.subject + note.body));
 }
 
 console.log(`\n${passed} passed, ${failures.length} failed`);

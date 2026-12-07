@@ -2,6 +2,7 @@ import { db, fetchAll, insertChunks } from "./db";
 import { DEFAULT_SETTINGS, SETTING_META } from "./settings";
 import { runEngine } from "./engine/sort";
 import { summarise } from "./engine/summary";
+import { ledgerFigures, type LedgerRow } from "./engine/ledger";
 import { readTicketByRule } from "./engine/tickets";
 import { readerTag } from "./ai/read-tickets";
 import { dueDrafts, getReminderRows, reminderCounts } from "./reminders";
@@ -63,6 +64,22 @@ async function overdueHistory(asOf: string, writeoffDays: number): Promise<Histo
     }
     return { month: end, overdue: Math.round(overdue), invoices };
   });
+}
+
+/** The yearly figures (see lib/engine/ledger.ts), read from the whole invoice ledger. */
+async function ledgerStats(asOf: string, settings: Settings, topIds: Set<string>) {
+  const supa = db();
+  const all = await fetchAll<LedgerRow>((from, to) =>
+    supa.from("invoices").select("invoice_id,customer_id,due_date,amount,status,paid_date,payment_method").order("invoice_id").range(from, to),
+  );
+  const { count: receipts, error } = await supa
+    .from("payments")
+    .select("payment_id", { count: "exact", head: true })
+    .neq("method", "card")
+    .gt("received_date", new Date(Date.parse(`${asOf}T00:00:00Z`) - 365 * 86_400_000).toISOString().slice(0, 10))
+    .lte("received_date", asOf);
+  if (error) throw new Error(error.message);
+  return ledgerFigures(all, receipts ?? 0, asOf, settings, topIds);
 }
 
 /** One run: read the ledger, the receipts and the tickets, sort every open invoice, record why. */
@@ -322,13 +339,22 @@ export async function executeRun() {
 
   // History only changes when the books date does, so carry it forward from the last run when possible.
   const { data: prevRun } = await supa.from("runs").select("as_of,summary").not("finished_at", "is", null).order("id", { ascending: false }).limit(1);
-  const prevHistory = (prevRun?.[0]?.summary as { history?: HistoryPoint[] } | undefined)?.history;
+  const prevSummary = prevRun?.[0]?.summary as { history?: HistoryPoint[]; writeoffs?: unknown; volumes?: unknown; statsFor?: string } | undefined;
+  const prevHistory = prevSummary?.history;
   const history =
     prevRun?.[0]?.as_of === settings.as_of && prevHistory?.length ? prevHistory : await overdueHistory(settings.as_of, settings.writeoff_days);
+  // The yearly figures depend on the books date and on the settings that define a stage, so they are redone when either changes.
+  const statsFor = JSON.stringify([settings.as_of, settings.stage_days, settings.writeoff_days, settings.card_notice_after_days, settings.top_account_count]);
+  const stats =
+    prevSummary?.statsFor === statsFor && prevSummary.writeoffs && prevSummary.volumes
+      ? { writeoffs: prevSummary.writeoffs, volumes: prevSummary.volumes }
+      : await ledgerStats(settings.as_of, settings, new Set(out.topAccountIds));
 
   const fullSummary = {
     ...summary,
     history,
+    ...stats,
+    statsFor,
     unappliedPayments: unappliedPayments.length,
     unappliedAmount: unappliedPayments.reduce((a, p) => a + p.amount, 0),
     // Receipts the tool cannot place with any customer or invoice. While one is outstanding nothing sends on its own.

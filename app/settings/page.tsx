@@ -52,6 +52,8 @@ export default async function SettingsPage() {
       ],
     },
     { key: "sender_name", section: "Email delivery", label: meta.sender_name.label, description: meta.sender_name.description, kind: "text", value: settings.sender_name },
+    { key: "weekly_note_to", section: "Email delivery", label: meta.weekly_note_to.label, description: meta.weekly_note_to.description, kind: "text", value: settings.weekly_note_to },
+    { key: "card_notice_after_days", section: "Checks and limits", label: meta.card_notice_after_days.label, description: meta.card_notice_after_days.description, kind: "number", value: String(settings.card_notice_after_days), unit: "days" },
     { key: "payment_link_base", section: "Email delivery", label: meta.payment_link_base.label, description: "The start of the pay link in each reminder; the invoice number is added to the end. The data room has no real one, so this is a placeholder and live delivery is refused until it is replaced.", kind: "text", value: settings.payment_link_base },
     {
       key: "auto_send_wait_hours",

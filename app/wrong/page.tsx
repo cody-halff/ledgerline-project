@@ -73,6 +73,9 @@ export default async function WrongPage() {
   const conflicting = rows.filter((r) => (r.brief?.record_conflicts ?? []).length > 0).length;
   const review = run?.summary.review;
   const compare = run?.summary.readComparison;
+  const cards = run?.summary.writeoffs;
+  const volumes = run?.summary.volumes;
+  const failedCards = states.filter((s) => s.grp === "failed_card");
   const carried = states.filter((s) => s.grp === "disputed" && s.detail.carried_from);
   const carriedAmount = carried.reduce((a, s) => a + Number(s.detail.amount ?? 0), 0);
 
@@ -200,6 +203,18 @@ export default async function WrongPage() {
               ),
             },
             {
+              what: "Did nothing about failed cards",
+              example: `Failed cards were grouped with a countdown to write-off and left there. ${cards ? `In the last full year ${usd(cards.lastYear.amount)} was written off on ${cards.lastYear.invoices} card invoices, up from ${usd(cards.yearBefore.amount)} the year before.` : ""} Every write-off in the ledger is a card.`,
+              size: `${failedCards.length} open now, ${usd(failedCards.reduce((a, c) => a + Number(c.detail.amount ?? 0), 0))}`,
+              status: "Fixed",
+              caught: (
+                <>
+                  A card notice is now drafted from three days after the charge fails, and a last one in the two weeks before write-off. Ledgerline has no template for this, so the
+                  wording is the tool&apos;s own draft: it makes no threat, cannot be sent until the VP Finance approves it on <L href="/reminders">Reminders</L>, and is never automatic.
+                </>
+              ),
+            },
+            {
               what: "Holds an invoice on a ticket that names no invoice",
               example: (
                 <>
@@ -310,6 +325,17 @@ export default async function WrongPage() {
               size: "2 steps not yet seen running",
               status: "After go-live",
               caught: "Each run writes what it read, sorted and sent to the audit trail. Live delivery stays refused until the sender address exists.",
+            },
+            {
+              what: "Understated how many reminders stay with a person",
+              example: `The plan told the COO about three a week. Counted from the last 12 months of the ledger, second and final reminders and anything to a top account come to ${volumes?.personOnly ?? "about 7"} a week before holds. Disputed and paid invoices are held, so the real figure is lower, but it is nearer her warning level of ten than three.`,
+              size: `Up to ${volumes?.personOnly ?? 7} a week`,
+              status: "Measured",
+              caught: (
+                <>
+                  The overview counts them over the last seven days and warns at ten. <L href="/targets">Against the targets</L> shows the figure and the weekly note reports it to the COO.
+                </>
+              ),
             },
             {
               what: "The time estimate for replies",

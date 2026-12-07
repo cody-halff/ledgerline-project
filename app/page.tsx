@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Tile } from "@/components/Tile";
 import { Actions } from "@/components/Actions";
 import { DataTable, type Column, type Row } from "@/components/DataTable";
 import { OverdueHistory } from "@/components/OverdueHistory";
@@ -83,10 +84,10 @@ export default async function OverviewPage() {
       </div>
 
       <section aria-label="Key figures" className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Kpi label="AR overdue" value={usd(s.overdueAmount)} share={pct(s.overdueAmount, s.openAmount)} of="of open AR" note={`${s.overdue} invoices, ${s.overdueCustomers} customers`} />
-        <Kpi label="Waiting on a reminder" value={usd(g.clear_to_chase.overdueAmount)} share={pct(g.clear_to_chase.overdueAmount, s.overdueAmount)} of="of overdue" note={`${g.clear_to_chase.overdueCount} invoices`} />
-        <Kpi label="Held from chasing" value={usd(held)} share={pct(held, s.overdueAmount)} of="of overdue" note={`${heldN} invoices: disputed, paid or on hold`} />
-        <Kpi label="Open AR" value={usd(s.openAmount)} note={`${s.open} invoices`} />
+        <Tile label="AR overdue" value={usd(s.overdueAmount)} share={pct(s.overdueAmount, s.openAmount)} of="of open AR" note={`${s.overdue} invoices, ${s.overdueCustomers} customers`} />
+        <Tile label="Waiting on a reminder" value={usd(g.clear_to_chase.overdueAmount)} share={pct(g.clear_to_chase.overdueAmount, s.overdueAmount)} of="of overdue" note={`${g.clear_to_chase.overdueCount} invoices`} />
+        <Tile label="Held from chasing" value={usd(held)} share={pct(held, s.overdueAmount)} of="of overdue" note={`${heldN} invoices: disputed, paid or on hold`} />
+        <Tile label="Open AR" value={usd(s.openAmount)} note={`${s.open} invoices`} />
       </section>
 
       <section className="mt-6">
@@ -310,23 +311,6 @@ export default async function OverviewPage() {
         </div>
       </section>
     </Shell>
-  );
-}
-
-function Kpi({ label, value, share, of, note }: { label: string; value: string; share?: string; of?: string; note?: string }) {
-  return (
-    <div className="rounded-lg border border-rule bg-surface px-4 py-3">
-      <p className="text-[13px] text-muted">{label}</p>
-      <p className="mt-1 flex items-baseline gap-2">
-        <span className="text-2xl font-semibold tracking-tight">{value}</span>
-        {share && (
-          <span className="text-[13px] font-medium text-muted">
-            {share} {of}
-          </span>
-        )}
-      </p>
-      {note && <p className="mt-0.5 text-[12px] text-muted">{note}</p>}
-    </div>
   );
 }
 

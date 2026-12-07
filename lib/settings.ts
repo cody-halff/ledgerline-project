@@ -36,6 +36,11 @@ export const DEFAULT_SETTINGS: Settings = {
   person_only_alert_per_week: 10,
   // Until this is set, the tool does not know what was sent before it, so nothing sends on its own.
   reminder_history_through: "",
+  // The failed-card wording is a draft written for this tool. A person at Ledgerline has to approve it first.
+  card_notice_approved: "no",
+  // Days after a card charge fails before a notice is due, so the card processor's own retries come first.
+  card_notice_after_days: 3,
+  weekly_note_to: "",
 };
 
 export const SETTING_META: Record<keyof Settings, { label: string; description: string }> = {
@@ -132,6 +137,18 @@ export const SETTING_META: Record<keyof Settings, { label: string; description: 
     label: "Earlier reminders on record through",
     description:
       "Set when a reminder-history file is loaded. Leave empty and nothing sends automatically. Enter a date by hand only if you are sure nothing was sent outside the tool before it.",
+  },
+  card_notice_approved: {
+    label: "Failed-card wording approved",
+    description: "The failed-card notice is draft wording written for this tool, not one of Ledgerline's templates. No notice can be sent until the VP Finance approves it.",
+  },
+  card_notice_after_days: {
+    label: "Failed-card notice after",
+    description: "Days after a card charge fails before a notice is due, so the card processor's own retries come first.",
+  },
+  weekly_note_to: {
+    label: "Weekly note goes to",
+    description: "The COO's email address for the Monday note. While email is in test mode it goes to the test inbox whatever is entered here.",
   },
   auto_send_wait_hours: {
     label: "Wait before an automatic reminder sends",

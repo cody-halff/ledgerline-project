@@ -1,5 +1,5 @@
 import { db } from "./db";
-import { buildDraft, type Draft } from "./templates";
+import { buildDraft, isCardStage, type Draft } from "./templates";
 import type { InvoiceState, Settings } from "./types";
 
 export type ReminderRow = {
@@ -19,10 +19,13 @@ export type ReminderRow = {
   skip_reason?: string | null;
 };
 
-/** Invoices a reminder is due on today: clear to chase or needing a person, at a stage that has a template. */
+/**
+ * Invoices a message is due on today: clear to chase or needing a person, at a stage that has a template,
+ * and failed cards that are due a card notice.
+ */
 export function dueDrafts(states: InvoiceState[], settings: Settings): { state: InvoiceState; draft: Draft }[] {
   return states
-    .filter((s) => s.grp === "clear_to_chase" || s.grp === "needs_person")
+    .filter((s) => s.grp === "clear_to_chase" || s.grp === "needs_person" || s.grp === "failed_card")
     .flatMap((state) => {
       const draft = buildDraft(state, settings);
       return draft ? [{ state, draft }] : [];
@@ -78,8 +81,12 @@ export function classify(due: { state: InvoiceState; draft: Draft }[], rows: Rem
 export function reminderCounts(due: { state: InvoiceState; draft: Draft }[], rows: ReminderRow[], settings: Settings) {
   const all = classify(due, rows, settings);
   const sent = rows.filter((r) => r.status === "sent" && r.delivery !== "before_tool");
+  // A failed-card notice cannot be sent until its wording is approved, so until then it is not work to do.
+  const blocked = (c: Classified) => isCardStage(c.draft.stage) && settings.card_notice_approved !== "yes";
   return {
-    toSend: all.filter((c) => c.status === "to_send").length,
+    toSend: all.filter((c) => c.status === "to_send" && !blocked(c)).length,
+    cardNotices: all.filter((c) => c.status === "to_send" && isCardStage(c.draft.stage)).length,
+    cardAwaitingApproval: all.filter((c) => c.status === "to_send" && blocked(c)).length,
     waiting: all.filter((c) => c.status === "waiting").length,
     sent: sent.length,
     edited: sent.filter((r) => r.edited).length,

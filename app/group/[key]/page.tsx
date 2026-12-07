@@ -217,8 +217,8 @@ export default async function GroupPage(props: { params: Promise<{ key: string }
 function Stat({ term, value }: { term: string; value: string }) {
   return (
     <div>
-      <dt className="text-muted">{term}</dt>
-      <dd className="text-[15px] font-semibold">{value}</dd>
+      <dt className="text-[13px] font-semibold text-ink">{term}</dt>
+      <dd className="text-[17px] font-semibold tracking-tight">{value}</dd>
     </div>
   );
 }

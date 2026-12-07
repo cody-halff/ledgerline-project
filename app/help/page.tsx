@@ -98,6 +98,7 @@ export default async function HelpPage() {
               ["4. Brief", "A brief is written for each disputed invoice: the claim, invoice against contract, the credit if the customer is right.", <>The account manager decides on <L href="/disputes">Disputes</L>.</>],
               ["5. Draft", "A reminder is drafted from Ledgerline's own template for each invoice that is clear to chase.", <>Reads, edits and sends on <L href="/reminders">Reminders to send</L>.</>],
               ["6. Send", "Stages switched to automatic are sent, once each reminder has waited a day in the queue. None are automatic to begin with.", "Can take any reminder out before it goes."],
+              ["7. Report", "On Mondays, a note goes to the COO: each target, who is holding a dispute, the week's reminders and the overdue balance.", "Nothing. It can also be sent at any time from Against the targets."],
             ]}
           />
         </Section>
@@ -119,6 +120,7 @@ export default async function HelpPage() {
             head={["Page", "What it is for", "Mainly used by"]}
             rows={[
               [<L key="o" href="/">Overview</L>, "The overdue balance by group, the trend against the seasonal baseline, the sort rules with counts, and the checks on the last run.", "VP Finance, COO"],
+              [<L key="tg" href="/targets">Against the targets</L>, "The COO's targets and conditions, each with where it stands. Where the AR Specialist's hours go, what moves the overdue balance, who is holding a dispute, and the weekly note.", "COO, VP Finance"],
               [<L key="r" href="/reminders">Reminders to send</L>, "Every reminder due today with its draft. Click a row for the invoice, account, contacts and tickets. Also the dunning schedule and the automatic switches.", "AR Specialist"],
               [<L key="d" href="/disputes">Disputes to decide</L>, "One brief per disputed invoice, the decision buttons, and a table of who is holding each one and for how long.", "Account managers, VP Finance, COO"],
               [<L key="c" href="/group/cash_to_apply">Receipts to apply</L>, "Receipts that have arrived but are not applied, with the invoices each could be for.", "AR Specialist, whoever applies cash"],
@@ -143,6 +145,8 @@ export default async function HelpPage() {
               ["Whether a customer is right in a dispute", "Account manager", "A judgement about the relationship and what was promised."],
               [`Approving a credit above ${usd(s.credit_approval_limit)}`, "VP Finance", "Policy."],
               ["Reading any reminder to a top account, any second or final reminder", "AR Specialist", "The COO's conditions after the last collections tool."],
+              ["Approving the failed-card wording, once", "VP Finance", "Ledgerline has no template for a failed card, so the tool's draft needs a person's sign-off before any goes out."],
+              ["Sending each failed-card notice", "AR Specialist", "Never automatic."],
               ["Confirming or overruling the AI on large holds", "AR Specialist", "So the AI's mistakes are caught and counted."],
             ]}
           />
@@ -157,6 +161,7 @@ export default async function HelpPage() {
               ["No reminder over a dispute or complaint", "The AI Reader's flags hold the invoice. Every hold of size is checked by a person, and tickets it passed are spot-checked."],
               ["No relying on one AI read", "Every ticket is read twice, separately. If the two answers differ, the invoice is held on the more cautious one and a person decides, whatever the amount."],
               ["No chasing the next bill of a disputed charge", "If a customer is disputing an invoice, a later invoice of theirs for exactly the same amount is held with it."],
+              ["No unapproved wording", "The four reminders are Ledgerline's own templates. The failed-card notice is the only wording written for the tool, and it cannot be sent until the VP Finance approves it on the Reminders page."],
               ["No dead links to customers", "Live delivery is refused while the pay link is the placeholder from the data room."],
               ["No double chasing", `Nothing sends on its own until earlier reminders have been loaded. No invoice is chased twice within ${s.min_days_between_reminders} days, whatever the stage.`],
               ["Nothing unread to a top account", "Those reminders always go to a person first."],
@@ -253,7 +258,6 @@ export default async function HelpPage() {
               ["No logins", "Anyone with the link can use every button. The audit trail names the step taken, not the person signed in."],
               ["No connection to QuickBooks", "Applying cash and reissuing an invoice are recorded here and still have to be keyed into QuickBooks. An export list is provided for cash."],
               ["No connection to the ar@ mailbox", "Reminders sent by hand are only known if a history file is loaded. Customer replies are not read."],
-              ["Failed cards", "Grouped with days until write-off, but there is no card-update message."],
               ["Briefs for accounts on hold", "The Head of Support sees the tickets and the reason, not a prepared brief."],
               ["Invoice lines, taxes and fees", "Finance's records hold invoice totals and contract terms only, so some dispute credits cannot be worked out."],
             ]}
