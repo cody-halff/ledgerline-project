@@ -29,8 +29,9 @@ export function OverdueHistory({ history }: { history: { month: string; overdue:
         <p className="text-muted">Rebuilt from the invoice ledger</p>
       </div>
       <div className="relative mt-6 h-44" role="img" aria-label={`Overdue balance at month end, ${label(yearAgo.month)} to ${label(today.month)}. Figures are in the table below.`}>
-        <div className="absolute inset-x-0 border-t border-dashed border-ink/50" style={{ bottom: pctOf(target) }}>
-          <span className="absolute right-0 -top-5 bg-surface pl-1 text-[12px] text-ink">
+        {/* Drawn above the bars, and the label boxed, so both stay readable where they cross them. */}
+        <div className="pointer-events-none absolute inset-x-0 z-10 border-t border-dashed border-ink/60" style={{ bottom: pctOf(target) }}>
+          <span className="absolute right-1 top-0 -translate-y-1/2 rounded-md border border-ink/40 bg-surface px-2 py-1 text-[12px] font-semibold whitespace-nowrap text-ink shadow-sm">
             Target for {label(nextYear(baseline.month))}: {usd(target)}
           </span>
         </div>
