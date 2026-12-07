@@ -1,10 +1,9 @@
 import { ReviewList, type ReviewItem } from "@/components/ReviewList";
 import { Shell } from "@/components/Shell";
 import { db } from "@/lib/db";
-import { shortDate, usd } from "@/lib/format";
+import { dayCount, shortDate, usd } from "@/lib/format";
 import { GROUP_STYLE } from "@/lib/groups";
-import { getLatestRun, getStates, getTicketsByIds } from "@/lib/read";
-import { readVerdict } from "@/lib/reader";
+import { getLatestRun, getStates, getTicketsByIds, getTicketsForCustomers } from "@/lib/read";
 import type { TicketRead } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -26,7 +25,7 @@ const CLAIM: Record<string, string> = {
 };
 
 function conclusion(r: TicketRead | undefined): string {
-  if (!r) return "nothing";
+  if (!r) return "not read";
   const parts: string[] = [];
   if (r.is_dispute) {
     parts.push(
@@ -36,7 +35,7 @@ function conclusion(r: TicketRead | undefined): string {
   const flags = r.hold_flags ?? [];
   if (flags.length) parts.push(flags.join(", "));
   if (r.is_complaint && !r.is_dispute && flags.length === 0) parts.push("open complaint");
-  return parts.length ? parts.join("; ") : readVerdict(r);
+  return parts.length ? parts.join("; ") : "nothing for finance";
 }
 
 export default async function ReviewPage() {
@@ -57,33 +56,46 @@ export default async function ReviewPage() {
   if (error) throw new Error(error.message);
   const reviews = new Map(((reviewData ?? []) as Review[]).map((r) => [r.ticket_id, r]));
 
-  const invoicesByTicket = new Map<string, { id: string; amount: number; group: string; customer: string }[]>();
+  type Held = { id: string; amount: number; state: (typeof states)[number] };
+  const invoicesByTicket = new Map<string, Held[]>();
   for (const s of states) {
     const d = s.detail as D;
     for (const tid of d.ticket_ids as string[]) {
-      invoicesByTicket.set(tid, [
-        ...(invoicesByTicket.get(tid) ?? []),
-        { id: s.invoice_id, amount: Number(d.amount ?? 0), group: GROUP_STYLE[s.grp].label.toLowerCase(), customer: String(d.customer_name ?? "") },
-      ]);
+      invoicesByTicket.set(tid, [...(invoicesByTicket.get(tid) ?? []), { id: s.invoice_id, amount: Number(d.amount ?? 0), state: s }]);
     }
   }
   const ids = [...new Set([...invoicesByTicket.keys(), ...reviews.keys()])];
-  const tickets = new Map((await getTicketsByIds(ids)).map((t) => [String(t.ticket_id), t]));
+  const flagged = new Map((await getTicketsByIds(ids)).map((t) => [String(t.ticket_id), t]));
+
+  // Every ticket from the customers involved, so the checker sees the history, not one message.
+  const customerIds = [...new Set([...flagged.values()].map((t) => String(t.customer_id)))];
+  const history = await getTicketsForCustomers(customerIds);
+  const historyByCustomer = new Map<string, D[]>();
+  for (const t of history) historyByCustomer.set(String(t.customer_id), [...(historyByCustomer.get(String(t.customer_id)) ?? []), t]);
+  const allIds = history.map((t) => String(t.ticket_id));
   const reads = new Map<string, TicketRead>();
-  for (let i = 0; i < ids.length; i += 150) {
-    const { data, error: rErr } = await db().from("ticket_reads").select("*").in("ticket_id", ids.slice(i, i + 150));
+  for (let i = 0; i < allIds.length; i += 150) {
+    const { data, error: rErr } = await db().from("ticket_reads").select("*").in("ticket_id", allIds.slice(i, i + 150));
     if (rErr) throw new Error(rErr.message);
     for (const r of (data ?? []) as TicketRead[]) reads.set(r.ticket_id, r);
   }
-  const { data: customerRows } = await db()
-    .from("customers")
-    .select("customer_id,name")
-    .in("customer_id", [...new Set([...tickets.values()].map((t) => String(t.customer_id)))]);
-  const customerName = new Map((customerRows ?? []).map((c) => [String(c.customer_id), String(c.name)]));
+  const { data: customerRows } = customerIds.length
+    ? await db().from("customers").select("customer_id,name,plan,current_arr,account_manager,payment_method").in("customer_id", customerIds)
+    : { data: [] as D[] };
+  const customers = new Map(((customerRows ?? []) as D[]).map((c) => [String(c.customer_id), c]));
+
+  const stamp = (v: unknown) => String(v ?? "").replace("T", " ");
+  const day = (v: unknown) => shortDate(stamp(v).slice(0, 10));
+  const replyGap = (created: unknown, replied: unknown) => {
+    if (!replied) return "No reply recorded";
+    const hours = (Date.parse(stamp(replied).replace(" ", "T")) - Date.parse(stamp(created).replace(" ", "T"))) / 3_600_000;
+    const after = hours < 1 ? "within the hour" : hours < 48 ? `after ${Math.round(hours)} h` : `after ${Math.round(hours / 24)} days`;
+    return `${day(replied)}, ${after}`;
+  };
 
   const items: ReviewItem[] = ids
     .map((tid): { item: ReviewItem; heldAmount: number } => {
-      const t = tickets.get(tid);
+      const t = flagged.get(tid);
       const review = reviews.get(tid);
       const held = invoicesByTicket.get(tid) ?? [];
       const heldAmount = held.reduce((a, v) => a + v.amount, 0);
@@ -91,20 +103,79 @@ export default async function ReviewPage() {
       const read = review?.verdict === "rejected" ? review.read_snapshot : reads.get(tid);
       const state: ReviewItem["state"] =
         review?.verdict === "rejected" ? "overruled" : review?.verdict === "confirmed" ? "confirmed" : heldAmount >= threshold ? "to_check" : "below";
+      const customer = customers.get(String(t?.customer_id));
+      const first = held[0]?.state;
+      const fd = (first?.detail ?? {}) as D;
+      const name = String(fd.customer_name ?? customer?.name ?? "");
+      const flags = (read?.hold_flags ?? []).filter((f) => f !== "open complaint");
+      const kind: "dispute" | "hold" = first ? (first.grp === "disputed" ? "dispute" : "hold") : read?.is_dispute ? "dispute" : "hold";
+      const heldIds = held.map((v) => v.id);
+      const action =
+        heldIds.length === 0
+          ? kind === "dispute"
+            ? `Hold ${read?.invoice_ref ?? "the disputed invoice"}. Do not send a reminder.`
+            : `Hold every invoice for ${name}. Do not send a reminder.`
+          : kind === "dispute"
+            ? `Hold ${heldIds.join(" and ")}. Do not send a reminder.`
+            : `Hold every open invoice for ${name} (${heldIds.join(", ")}). Do not send a reminder.`;
+      const why = read?.is_dispute
+        ? `The customer is disputing ${read.invoice_ref ?? "a Ledgerline bill without naming the invoice"}${read.claim_type ? ` (${CLAIM[read.claim_type] ?? read.claim_type})` : ""}${read.withholding ? " and says they will not pay until it is corrected" : ""}.${flags.length ? ` The ticket also raises ${flags.join(" and ")}.` : ""}`
+        : flags.length
+          ? `The ticket raises ${flags.join(" and ")} against Ledgerline. Policy: do not chase an account with an open escalation.`
+          : "Support has not closed a complaint from this customer. Policy: do not chase a customer with an open complaint.";
+      const recipient = fd.recipient as { name?: string; email?: string } | null | undefined;
+      const arr = fd.arr ?? customer?.current_arr;
       const item: ReviewItem = {
         ticket_id: tid,
-        customer: held[0]?.customer || customerName.get(String(t?.customer_id)) || "",
-        created: shortDate(String(t?.created_at ?? "").slice(0, 10)),
-        ticket_status: String(t?.status ?? ""),
-        subject: String(t?.subject ?? ""),
-        body: String(t?.body ?? ""),
-        conclusion: conclusion(read),
-        summary: read?.claim_summary ?? null,
-        quote: read?.trigger_sentence ?? null,
-        invoices: held.map((v) => ({ id: v.id, amount: usd(v.amount), group: v.group })),
+        customer: name,
         held: usd(heldAmount),
         state,
         note: review?.note ?? null,
+        suggestion: {
+          kind,
+          action,
+          why,
+          claim: read?.claim_summary ?? null,
+          quote: read?.trigger_sentence ?? null,
+          quoteSource: `${tid}, ${day(t?.created_at)}`,
+          ifConfirmed: first ? `The hold stays. ${first.route}` : "The hold is put back.",
+          ifOverruled:
+            state === "overruled"
+              ? "Done: the hold was released and the invoice was sorted again."
+              : "The hold is released now and the invoice is sorted again, so a reminder may become due.",
+        },
+        invoices: held.map((v) => {
+          const d = v.state.detail as D;
+          return {
+            id: v.id,
+            amount: usd(v.amount),
+            due: shortDate(String(d.due_date ?? "")),
+            late: dayCount(v.state.days_past_due),
+            group: GROUP_STYLE[v.state.grp].label,
+            type: String(d.invoice_type ?? ""),
+          };
+        }),
+        account: [
+          { label: "Plan", value: String(fd.plan ?? customer?.plan ?? "") },
+          { label: "ARR", value: arr === null || arr === undefined ? "" : usd(Number(arr)) },
+          { label: "Top account", value: first ? (first.top_account ? "Yes" : "No") : "" },
+          { label: "Account manager", value: String(fd.account_manager ?? customer?.account_manager ?? "") },
+          { label: "Pays by", value: String(fd.payment_method ?? customer?.payment_method ?? "") },
+          { label: "Billing contact", value: recipient ? `${recipient.name ?? ""} ${recipient.email ? `<${recipient.email}>` : ""}`.trim() : "" },
+        ].filter((a) => a.value),
+        history: (historyByCustomer.get(String(t?.customer_id)) ?? []).map((h) => ({
+          ticket_id: String(h.ticket_id),
+          opened: day(h.created_at),
+          subject: String(h.subject ?? ""),
+          category: String(h.category ?? ""),
+          from: String(h.requester_name ?? ""),
+          status: String(h.status ?? ""),
+          replied: replyGap(h.created_at, h.first_response_at),
+          resolved: h.resolved_at ? day(h.resolved_at) : "",
+          read: String(h.ticket_id) === tid && review?.verdict === "rejected" ? "overruled" : conclusion(reads.get(String(h.ticket_id))),
+          body: String(h.body ?? ""),
+          flagged: String(h.ticket_id) === tid,
+        })),
       };
       return { item, heldAmount };
     })
