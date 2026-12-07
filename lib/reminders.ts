@@ -13,6 +13,9 @@ export type ReminderRow = {
   edited: boolean;
   tone: { ok: boolean; concerns: { quote: string; why: string }[] } | null;
   sent_at: string;
+  delivery?: "own_mail" | "tool" | "tool_test";
+  delivered_to?: string | null;
+  automatic?: boolean;
 };
 
 /** Invoices a reminder is due on today: clear to chase or needing a person, at a stage that has a template. */

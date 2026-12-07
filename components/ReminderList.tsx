@@ -27,6 +27,9 @@ export type ReminderItem = {
   status: "to_send" | "sent" | "skipped";
   doneAt: string | null;
   edited: boolean;
+  /** Its stage is set to automatic and it qualifies, so it goes with the batch unless taken out. */
+  auto: boolean;
+  how: string | null;
   tickets: { ticket_id: string; opened: string; subject: string; status: string; replied: string; read: string }[];
 };
 
@@ -43,7 +46,18 @@ const same = (a: string, b: string) => a.replace(/\s+/g, " ").trim() === b.repla
 
 type Edit = { subject: string; body: string; tone: Tone | null; checkedFor: string | null; opened: boolean };
 
-export function ReminderList({ items, openId }: { items: ReminderItem[]; openId: string | null }) {
+export function ReminderList({
+  items,
+  openId,
+  canSend,
+  sendLabel,
+}: {
+  items: ReminderItem[];
+  openId: string | null;
+  /** True when an email service is connected, so the tool can send a draft itself. */
+  canSend: boolean;
+  sendLabel: string;
+}) {
   const router = useRouter();
   const start = items.find((i) => i.invoice_id === openId);
   const [tab, setTab] = useState<ReminderItem["status"]>(start?.status ?? "to_send");
@@ -84,6 +98,27 @@ export function ReminderList({ items, openId }: { items: ReminderItem[]; openId:
       const tone = r.tone as Tone;
       setEdits((all) => ({ ...all, [i.invoice_id]: { ...e, tone, checkedFor: text } }));
       if (tone.ok) launch(i, { ...e, tone, checkedFor: text });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  /** The tool sends the draft itself. An edit that raises concerns comes back here before anything goes. */
+  async function sendFromTool(i: ReminderItem, force = false) {
+    const e = editOf(i);
+    const text = `${e.subject}\n${e.body}`;
+    setBusy(i.invoice_id);
+    setError(null);
+    try {
+      const r = await post({ action: "send", invoice_id: i.invoice_id, subject: e.subject, body: e.body, force });
+      if (r.sent) {
+        setOpen(null);
+        router.refresh();
+      } else {
+        setEdits((all) => ({ ...all, [i.invoice_id]: { ...e, tone: r.tone as Tone, checkedFor: text } }));
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -146,6 +181,7 @@ export function ReminderList({ items, openId }: { items: ReminderItem[]; openId:
                 <th className={th}>To</th>
                 {tab !== "to_send" && <th className={th}>{tab === "sent" ? "Sent" : "Decided"}</th>}
                 {tab === "sent" && <th className={th}>Edited</th>}
+                {tab === "sent" && <th className={th}>How</th>}
                 <th className={th}>
                   <span className="sr-only">Email</span>
                 </th>
@@ -186,10 +222,14 @@ export function ReminderList({ items, openId }: { items: ReminderItem[]; openId:
                       <td className={`${td} text-right font-medium whitespace-nowrap`}>{i.amount}</td>
                       <td className={`${td} whitespace-nowrap`}>{i.due}</td>
                       <td className={`${td} whitespace-nowrap`}>{i.late}</td>
-                      <td className={`${td} whitespace-nowrap`}>{i.stage}</td>
+                      <td className={`${td} whitespace-nowrap`}>
+                        {i.stage}
+                        {i.auto && i.status === "to_send" && <span className="ml-1.5 text-[12px] font-medium text-cash">Automatic</span>}
+                      </td>
                       <td className={td}>{i.to_name ?? <span className="font-medium text-card">No contact</span>}</td>
                       {tab !== "to_send" && <td className={`${td} whitespace-nowrap`}>{i.doneAt}</td>}
                       {tab === "sent" && <td className={td}>{i.edited ? "Yes" : "No"}</td>}
+                      {tab === "sent" && <td className={`${td} whitespace-nowrap`}>{i.how}</td>}
                       <td className={`${td} text-right whitespace-nowrap`}>
                         {i.status === "to_send" ? (
                           <button
@@ -219,7 +259,7 @@ export function ReminderList({ items, openId }: { items: ReminderItem[]; openId:
                     </tr>
                     {isOpen && (
                       <tr className="border-b border-rule bg-bg">
-                        <td colSpan={tab === "sent" ? 10 : tab === "skipped" ? 9 : 8} className="px-3 pt-1 pb-4">
+                        <td colSpan={tab === "sent" ? 11 : tab === "skipped" ? 9 : 8} className="px-3 pt-1 pb-4">
                           <div className="mb-3 rounded-md border border-rule bg-surface">
                             <p className="border-b border-rule px-3 py-2">
                               <span className="font-semibold">Why a reminder is due </span>
@@ -271,10 +311,19 @@ export function ReminderList({ items, openId }: { items: ReminderItem[]; openId:
                                 </p>
                               )}
                               <div className={`mt-3 flex flex-wrap items-center gap-2 pl-[5.25rem] ${i.status !== "to_send" ? "hidden" : ""}`}>
+                                {canSend && (
+                                  <button
+                                    onClick={() => sendFromTool(i, Boolean(toneCurrent && !toneCurrent.ok))}
+                                    disabled={busy !== null || !i.to_email}
+                                    className={`${btn} bg-ink text-surface`}
+                                  >
+                                    {busy === i.invoice_id ? "Sending…" : toneCurrent && !toneCurrent.ok ? "Send anyway" : sendLabel}
+                                  </button>
+                                )}
                                 <button
                                   onClick={() => openInMail(i, Boolean(toneCurrent && !toneCurrent.ok))}
                                   disabled={busy !== null || !i.to_email}
-                                  className={`${btn} ${e.opened ? "border border-rule bg-surface" : "bg-ink text-surface"}`}
+                                  className={`${btn} ${e.opened || canSend ? "border border-rule bg-surface" : "bg-ink text-surface"}`}
                                 >
                                   {busy === i.invoice_id ? "Checking your edits…" : toneCurrent && !toneCurrent.ok ? "Open in my email anyway" : "Open in my email"}
                                 </button>
@@ -304,7 +353,9 @@ export function ReminderList({ items, openId }: { items: ReminderItem[]; openId:
                                 )}
                               </div>
                               <p className={`mt-2 pl-[5.25rem] text-[12px] text-muted ${i.status !== "to_send" ? "hidden" : ""}`}>
-                                Opens your mail program with this wording. You send it from there, then mark it sent here.
+                                {canSend
+                                  ? "Send goes through the email service and is recorded here. Open in my email uses your own mail program instead."
+                                  : "Opens your mail program with this wording. You send it from there, then mark it sent here."}
                               </p>
                             </div>
 
@@ -343,7 +394,7 @@ export function ReminderList({ items, openId }: { items: ReminderItem[]; openId:
                                             ? toneCurrent.ok
                                               ? "Your edits: no threat, promise or wrong fact found"
                                               : "Your edits: read these before sending"
-                                            : "Your edits are checked when you open the email"}
+                                            : "Your edits are checked before the email goes"}
                                         {toneCurrent && !toneCurrent.ok && (
                                           <ul className="mt-1.5 space-y-1.5">
                                             {toneCurrent.concerns.map((c) => (

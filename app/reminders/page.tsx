@@ -1,4 +1,7 @@
+import { DunningPanel, type DunningStage } from "@/components/DunningPanel";
 import { ReminderList, type ReminderItem } from "@/components/ReminderList";
+import { emailStatus } from "@/lib/email";
+import { TEMPLATES, type ReminderStage } from "@/lib/templates";
 import { Shell } from "@/components/Shell";
 import { db } from "@/lib/db";
 import { dayCount, pct, shortDate, usd } from "@/lib/format";
@@ -103,6 +106,14 @@ export default async function RemindersPage(props: { searchParams: Promise<{ inv
         status: row ? (row.status === "sent" ? "sent" : "skipped") : "to_send",
         doneAt: row ? shortDate(row.sent_at.slice(0, 10)) : null,
         edited: row?.edited ?? false,
+        auto: state.grp === "clear_to_chase" && state.detail.auto_send === true && !state.top_account && Boolean(draft.to_email) && !draft.caution,
+        how: row
+          ? row.delivery === "tool_test"
+            ? `Tool, test inbox${row.automatic ? ", automatic" : ""}`
+            : row.delivery === "tool"
+              ? `Tool${row.automatic ? ", automatic" : ""}`
+              : "Own mail"
+          : null,
         tickets: (ticketsByCustomer.get(state.customer_id) ?? []).slice(0, 8).map((t) => ({
           ticket_id: String(t.ticket_id),
           opened: day(t.created_at),
@@ -123,6 +134,34 @@ export default async function RemindersPage(props: { searchParams: Promise<{ inv
   const sent = rows.filter((r) => r.status === "sent");
   const edited = sent.filter((r) => r.edited).length;
 
+  const email = emailStatus();
+  const maskedInbox = email.testInbox ? email.testInbox.replace(/^(.).*(@.*)$/, "$1…$2") : null;
+  const WHEN: Record<ReminderStage, string> = {
+    courtesy: `${-settings.stage_days.courtesy} days before due`,
+    "7-day": `${settings.stage_days.first} days past due`,
+    "21-day": `${settings.stage_days.second} days past due`,
+    "45-day": `${settings.stage_days.final} days past due`,
+  };
+  const stages: DunningStage[] = (Object.keys(TEMPLATES) as ReminderStage[]).map((key) => ({
+    key,
+    label: { courtesy: "Courtesy note", "7-day": "First reminder", "21-day": "Second reminder", "45-day": "Final notice" }[key],
+    when: WHEN[key],
+    template: TEMPLATES[key].name,
+    due: toSend.filter((d) => d.draft.stage === key).length,
+    canAuto: key === "courtesy" || key === "7-day",
+    auto: settings.auto_send_stages.includes(key),
+    locked: key === "21-day" ? "offers to split payments" : key === "45-day" ? "threatens suspension" : null,
+  }));
+  const queued = items.filter((i) => i.auto && i.status === "to_send").length;
+  const feedFresh = run.feed_date !== null && run.feed_date >= run.as_of;
+  const blocked = !email.ready
+    ? "Connect an email service first."
+    : !feedFresh
+      ? "Held: the bank file is not up to date."
+      : run.summary.reader?.stale
+        ? "Held: tickets are waiting to be re-read. Refresh first."
+        : null;
+
   return (
     <Shell run={run} current="reminders">
       <h1 className="text-xl font-semibold tracking-tight">Reminders to send</h1>
@@ -133,10 +172,17 @@ export default async function RemindersPage(props: { searchParams: Promise<{ inv
         <Tile label="To send" value={String(toSend.length)} note={`${usd(toSendAmount)} across these invoices`} />
         <Tile label="Sent" value={String(sent.length)} note={rows.length > sent.length ? `${rows.length - sent.length} not sent` : "From your own mail"} />
         <Tile label="Edited before sending" value={sent.length ? pct(edited, sent.length) : "No data"} note="Low for two weeks: courtesy and first can send unreviewed" />
-        <Tile label="Sending without review" value={settings.auto_send_stages.length ? settings.auto_send_stages.join(", ") : "Off"} note="Every reminder is read by a person" />
+        <Tile
+          label="Sending without review"
+          value={settings.auto_send_stages.length ? `${settings.auto_send_stages.length} of 4 stages` : "Off"}
+          note={settings.auto_send_stages.length ? `${queued} queued for the automatic batch` : "Every reminder is read by a person"}
+        />
       </section>
       <div className="mt-6">
-        <ReminderList items={items} openId={invoice ?? null} />
+        <DunningPanel stages={stages} email={{ connected: email.connected, live: email.live, inbox: maskedInbox }} queued={queued} blocked={blocked} />
+      </div>
+      <div className="mt-6">
+        <ReminderList items={items} openId={invoice ?? null} canSend={email.ready} sendLabel={email.live ? "Send" : "Send to the test inbox"} />
       </div>
     </Shell>
   );
