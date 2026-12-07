@@ -88,10 +88,17 @@ export default async function WrongPage() {
             },
             {
               what: "Gives a different answer on a second read",
-              example: "Re-reading all 291 tickets changed two that the instruction change did not touch (T880050, T880617). Both flipped on whether the ticket is a complaint.",
-              size: "2 of 291. No invoice moved",
+              example: "The 291 tickets have been read three times. The second read flipped two on whether the ticket is a complaint (T880050, T880617). The third tied a July complaint to an August invoice (next row).",
+              size: "2 to 3 of 291 each time",
               status: "Open",
-              caught: "Nothing yet. A borderline complaint could hold an invoice one day and not the next. Reads are only redone when the instruction changes, which limits it.",
+              caught: "Reads are only redone when the instruction changes or the data is reloaded, which limits it. A read that moves an invoice shows up in AI Reader checks or the dispute queue.",
+            },
+            {
+              what: "Ties an old complaint to a newer invoice",
+              example: "Drummond Consulting complained of double billing on 2 July (T880019). On one read of three, the reader named INV-25769, issued 24 August and the customer's only open invoice, and it moved from Failed card to Disputed.",
+              size: "$658",
+              status: "Fixed",
+              caught: "The sort now accepts a named invoice only if the customer wrote its number or the invoice existed when they wrote. Found during the audit, on a fresh reload.",
             },
             {
               what: "Passes a ticket it should have flagged",

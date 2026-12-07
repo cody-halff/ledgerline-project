@@ -1,0 +1,103 @@
+# App audit, 7 December 2026
+
+First full test of everything built so far. Each check was run against the live app
+(https://ledgerline-project.vercel.app) or the code, and anything changed was put back afterwards.
+The data was then reloaded from the data room, so the app is at a clean baseline.
+
+## Result
+
+| | Checks | Passed | Bugs found | Fixed | Left open |
+|---|---|---|---|---|---|
+| Rules and calculations (`npx tsx scripts/audit.ts`) | 87 | 87 | 2 | 2 | 0 |
+| Live data adds up (database queries) | 18 | 18 | 0 | 0 | 0 |
+| Actions refuse bad input | 28 | 28 | 0 | 0 | 0 |
+| Actions do what they say, and undo | 31 | 30 | 2 | 2 | 0 |
+| Pages load | 26 | 26 | 0 | 0 | 0 |
+| Reload from the data room | 1 | 0, then 1 | 2 | 2 | 0 |
+| Not tested | 4 | | | | 4 |
+
+## Bugs found and fixed
+
+1. **Reload data room failed and left the app empty.** A default setting was null and the settings table
+   refuses nulls, so the reload stopped after wiping the data. Fixed; the audit script now checks no default is null.
+2. **Loading a partial file blanked fields.** The AR aging export has no invoice type or billing period.
+   Loading it as the invoice ledger would have set those to empty on 117 invoices. Now only the columns a
+   file carries are updated. Confirmed live on one invoice.
+3. **The AI Reader tied an old complaint to a newer invoice.** On the fresh reload it named INV-25769
+   (issued 24 August) as the subject of a 2 July ticket, and the invoice moved from Failed card to Disputed.
+   The sort now accepts a named invoice only if the customer wrote its number or the invoice already existed.
+4. **A hold a person added was queued for a person to review.** It now shows as "Hold added by a person".
+5. **The Sent tile counted loaded history as "not sent".** Corrected.
+6. **The test inbox address was shown in full on the public audit page.** Shortened.
+
+## What was tested
+
+### Rules and calculations (87 checks, in `scripts/audit.ts`)
+- The sort: every open invoice in exactly one group, amounts add to $1,430,632, overdue is 54 invoices and
+  $633,245, precedence between groups, no top account in Clear to chase, stage boundaries.
+- Payment matching: payer and amount, memo, cut-off names, unknown payers, ambiguous and unmatched receipts.
+- Dispute arithmetic: contract term in force, annual and quarterly invoices, credits for seat counts,
+  seats removed, percentage discounts, void requests, and refusing numbers the customer did not write.
+- The three-day decision clock across weekends.
+- Reminder drafts: all four templates fill completely, name the invoice and amount, never go to a contact
+  who has left.
+- The gap rule: same stage, other stage, hand-sent mail with no stage, other invoices, skipped reminders.
+- Readiness for automatic sending: 13 cases covering each condition that must hold.
+- File recognition: all six file types, and refusing contracts, unknown files and the raw bank layout.
+- The email safety switch: live needs both the setting and a sender address.
+
+### Live data (18 queries)
+Invoice states against the ledger, group counts and amounts against the overview, receipts against holds,
+AI reads against tickets, dispute briefs against disputed invoices, thirteen months of history.
+
+### Actions refuse bad input (28 calls)
+Overruling without a reason, switching a stage to automatic before it is ready, switching the final notice
+to automatic, going live with no sender address, applying a receipt to an invoice of a different amount,
+approving a credit that is not waiting, a credit larger than the invoice, unknown invoices, receipts and
+actions, empty and unrecognised files, bad time entries, the timer address without its key.
+
+### Actions do what they say, and undo (31 steps)
+- AI Reader checks: confirm, overrule with a reason (invoice released), undo both.
+- Spot check: agree, "reader missed it" (invoice moved to On hold), undo both.
+- Disputes: credit under the limit (straight to reissue), credit over the limit (to VP Finance), approve,
+  send back, corrected invoice issued (overdue fell by $60,576, open AR by the $8,448 credit), invoice
+  stands (hold released), reopen from every state, send the brief (one email to the test inbox).
+- Cash: apply, pick between two invoices (the other released), rule out, undo each.
+- Reminders: mark sent with edited wording (recorded as edited), not sent with a reason, undo each, the edit
+  check flags a threat and passes a harmless edit, send from the tool (one email to the test inbox).
+- Settings: change two values, see the review queue change, change them back.
+- Time log: enter and clear a day.
+- Files: reload two receipts, a partial ledger row, a partial ticket row, and a reminder-history file with
+  one row matched by invoice, one by recipient, one unmatched. Gap rule and counts changed as expected.
+  Loaded history removed again.
+- Daily run started by hand: read, sorted, wrote briefs, sent nothing (no stage is automatic).
+- Every step appears in the audit trail with who and when.
+
+### Pages (26 addresses)
+All load. An unknown group gives "not found". No browser console errors on the reminders page.
+
+## Not tested
+
+1. **The automatic batch actually sending.** Testing it means lowering the readiness rules and switching a
+   stage to automatic, which is the control the COO asked for. Left for the owner to do deliberately.
+   It would put about 15 emails in the test inbox.
+2. **The timer firing on its own.** First run is 5am Central the day after hand-in. The same run started by
+   hand works.
+3. **Live email delivery.** Needs a verified sender domain. The switch refuses without one.
+4. **Phones and small screens, and screen readers.** Not checked.
+
+## Things to know that are not bugs
+
+- **The AI Reader is not perfectly repeatable.** Three full reads of the same 291 tickets differed on two
+  or three tickets each time. See the "What it gets wrong" page.
+- **Anyone with the link can use every button.** There are no logins.
+- **The timer address should be given a key.** Add `CRON_SECRET` in the hosting settings; until then it
+  relies on a header that can be imitated.
+- **Clicks made by the browser automation in the first second after a page loads sometimes did not
+  register.** Direct clicks worked every time and the console shows no errors, so this looks like the
+  automation, not the app. Worth a human check.
+
+## Cost of the audit
+
+One full reload: 291 tickets read and 17 briefs written, about 129,000 tokens in and 60,000 out, roughly
+$0.86. Two test emails to the test inbox.

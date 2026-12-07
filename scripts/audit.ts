@@ -53,6 +53,18 @@ check("sort: every invoice a receipt could be for is in Cash to apply", [...held
 eq("sort: precedence. A paid-looking invoice outranks a dispute on it", out.states.filter((x) => x.grp === "cash_to_apply").length, held.size);
 eq("sort: top accounts", out.topAccountIds.length >= 50, true);
 
+// A dispute the reader ties to an invoice that did not exist when the ticket was written must not hold it.
+{
+  const later = out.states.find((x) => x.grp === "failed_card")!;
+  const ticket: Ticket = { ticket_id: "T-OLD", created_at: "2026-01-05 09:00", customer_id: later.customer_id, subject: "Billed twice", body: "You billed us twice.", category: null, priority: null, assignee: null, status: "solved" } as unknown as Ticket;
+  const read: TicketRead = { ticket_id: "T-OLD", is_dispute: true, withholding: false, invoice_ref: later.invoice_id, claim_type: "duplicate_charge", claim_summary: "Billed twice", is_complaint: true, hold_flags: [], trigger_sentence: null, source: "ai" };
+  const again = runEngine({ settings: s, openInvoices: open, customers, contacts: contacts as never, unappliedPayments: unapplied, tickets: [...tickets, ticket], ticketReads: [...reads, read] });
+  eq("sort: an old ticket tied to a newer invoice does not make it disputed", again.states.find((x) => x.invoice_id === later.invoice_id)?.grp, "failed_card");
+  const written: Ticket = { ...ticket, ticket_id: "T-NUM", body: `${later.invoice_id} is wrong.` } as Ticket;
+  const again2 = runEngine({ settings: s, openInvoices: open, customers, contacts: contacts as never, unappliedPayments: unapplied, tickets: [...tickets, written], ticketReads: [...reads, { ...read, ticket_id: "T-NUM" }] });
+  eq("sort: but if the customer wrote the invoice number, it is disputed", again2.states.find((x) => x.invoice_id === later.invoice_id)?.grp, "disputed");
+}
+
 // stages
 const stageOf = (dpd: number) => out.states.find((x) => x.days_past_due === dpd && (x.grp === "clear_to_chase" || x.grp === "needs_person"))?.stage;
 check("stage: 7 to 20 days late is the first reminder", [7, 12, 20].every((d) => stageOf(d) === undefined || stageOf(d) === "7-day"));

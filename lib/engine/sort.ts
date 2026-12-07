@@ -60,6 +60,7 @@ export function runEngine(input: EngineInput): EngineOutput {
   const { settings: s, openInvoices, customers, contacts, unappliedPayments, tickets, ticketReads } = input;
   const custById = new Map(customers.map((c) => [c.customer_id, c]));
   const ticketById = new Map(tickets.map((t) => [t.ticket_id, t]));
+  const openById = new Map(openInvoices.map((i) => [i.invoice_id, i]));
   const top = topAccounts(customers, s.top_account_count);
 
   // --- Payments that have landed but are not applied -----------------------
@@ -84,9 +85,16 @@ export function runEngine(input: EngineInput): EngineOutput {
     // A complaint that support has not closed counts as an escalation: nobody chases over it.
     const openComplaint = r0.is_complaint && !r0.is_dispute && (t.status === "open" || t.status === "pending");
     const r = openComplaint && !r0.hold_flags.includes("open complaint") ? { ...r0, hold_flags: [...r0.hold_flags, "open complaint"] } : r0;
-    if (r.is_dispute && r.invoice_ref) {
+    // A named invoice only counts if the customer wrote its number, or it already existed when they wrote.
+    // The reader sometimes ties an old complaint to a newer invoice because it is the only one open.
+    const named = r.is_dispute && r.invoice_ref ? r.invoice_ref : null;
+    const namedInvoice = named ? openById.get(named) : undefined;
+    const believable =
+      named !== null &&
+      (`${t.subject ?? ""} ${t.body ?? ""}`.includes(named) || (namedInvoice !== undefined && namedInvoice.issue_date <= t.created_at.slice(0, 10)));
+    if (named && believable) {
       // Zendesk status is ignored here on purpose: most disputed invoices are marked solved and still unpaid.
-      disputeByInvoice.set(r.invoice_ref, [...(disputeByInvoice.get(r.invoice_ref) ?? []), r]);
+      disputeByInvoice.set(named, [...(disputeByInvoice.get(named) ?? []), r]);
     } else if (r.is_dispute && t.customer_id && recent) {
       disputeByCustomer.set(t.customer_id, [...(disputeByCustomer.get(t.customer_id) ?? []), r]);
     }
