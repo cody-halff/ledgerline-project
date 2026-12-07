@@ -186,7 +186,7 @@ export default async function HelpPage() {
               ["Changed a setting", "Change it back; both changes are recorded", "Settings"],
             ]}
           />
-          <p className="max-w-[85ch] text-muted">An email that has gone out cannot be recalled. Reload data room on the overview wipes everything and is for demonstrations only.</p>
+          <p className="max-w-[85ch] text-muted">An email that has gone out cannot be recalled. Two buttons at the top right are for demonstrations only. Start over clears every decision, send, applied receipt, time entry and setting in a few seconds and keeps what the AI has already read. Reload data room wipes everything and reads every ticket again, which takes about four minutes.</p>
         </Section>
 
         <Section id="auto" title="Turning on automatic sending">

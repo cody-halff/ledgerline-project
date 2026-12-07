@@ -62,6 +62,10 @@ reason, an owner and a next step.
 3. Set the environment variables below.
 4. `npm run dev`, open the page and choose "Reload data room".
 
+To rehearse a demonstration, "Start over" (top right) puts the app back to a clean start in a few
+seconds. It clears every decision, send and setting and keeps what the AI has already read, so the
+figures do not shift. "Reload data room" reads every ticket again and takes about four minutes.
+
 | Variable | Needed | For |
 |---|---|---|
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Yes | The database |
