@@ -93,6 +93,12 @@ export function runEngine(input: EngineInput): EngineOutput {
     contactsByCustomer.set(c.customer_id, [...(contactsByCustomer.get(c.customer_id) ?? []), c]);
   }
 
+  const ticketInfo = (ids: string[]) =>
+    ids.map((id) => {
+      const t = ticketById.get(id);
+      return { ticket_id: id, created: t?.created_at.slice(0, 10) ?? null, status: t?.status ?? null, subject: t?.subject ?? null, assignee: t?.assignee ?? null };
+    });
+
   const states: InvoiceState[] = openInvoices.map((inv) => {
     const cust = custById.get(inv.customer_id);
     const dpd = daysBetween(inv.due_date, s.as_of);
@@ -121,6 +127,7 @@ export function runEngine(input: EngineInput): EngineOutput {
       issue_date: inv.issue_date,
       due_date: inv.due_date,
       invoice_status: inv.status,
+      invoice_type: inv.type,
       payment_method: inv.payment_method,
       plan: cust?.plan ?? null,
       arr: cust?.current_arr ?? null,
@@ -153,7 +160,14 @@ export function runEngine(input: EngineInput): EngineOutput {
             : `${received}. The amount does not match an invoice exactly, so every open invoice for this customer is held.`,
         owner: confident ? "Tool" : "AR Specialist",
         route: confident ? "Apply the payment in QuickBooks. No reminder." : "Pick which invoice the payment is for.",
-        detail: { ...detail, payment_ids: pm.map((x) => x.payment_id), match_how: m.how, match_confidence: m.confidence },
+        detail: {
+          ...detail,
+          payment_ids: pm.map((x) => x.payment_id),
+          match_how: m.how,
+          match_confidence: m.confidence,
+          receipt: { payment_id: p.payment_id, received_date: p.received_date, amount: p.amount, method: p.method, payer_name: p.payer_name, memo: p.memo },
+          candidates: m.candidates,
+        },
       };
     }
 
@@ -175,6 +189,7 @@ export function runEngine(input: EngineInput): EngineOutput {
         detail: {
           ...detail,
           ticket_ids: [...new Set([...custHolds.map((h) => h.ticket_id), ...alsoDisputed.map((d) => d.ticket_id)])],
+          tickets: ticketInfo([...new Set([...custHolds.map((h) => h.ticket_id), ...alsoDisputed.map((d) => d.ticket_id)])]),
           hold_flags: flags,
           also_disputed: alsoDisputed.length > 0,
           read_source: first.source,
@@ -200,6 +215,7 @@ export function runEngine(input: EngineInput): EngineOutput {
         detail: {
           ...detail,
           ticket_ids: disputes.map((d) => d.ticket_id),
+          tickets: ticketInfo(disputes.map((d) => d.ticket_id)),
           hold_flags: [...new Set(custHolds.flatMap((h) => h.hold_flags))],
           read_source: first.source,
         },

@@ -1,51 +1,38 @@
 @import "tailwindcss";
 
 @theme inline {
-  --color-paper: #edf1e8;
-  --color-surface: #fbfcf9;
-  --color-ink: #16241d;
-  --color-muted: #56665d;
-  --color-rule: #c6d1c3;
+  --color-bg: #f6f7f9;
+  --color-surface: #ffffff;
+  --color-ink: #1b2231;
+  --color-muted: #667085;
+  --color-faint: #98a2b3;
+  --color-rule: #e4e7ec;
+  --color-accent: #2742b8;
   --color-cash: #1e7a4f;
   --color-dispute: #8a2d52;
   --color-hold: #a86400;
-  --color-card: #9c3d2e;
+  --color-card: #b4472e;
   --color-person: #1f4f8f;
-  --color-chase: #16241d;
-  --color-notdue: #98a59c;
+  --color-chase: #344054;
+  --color-notdue: #98a2b3;
   --font-sans: "Schibsted Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-serif: "Newsreader Variable", ui-serif, Georgia, serif;
 }
 
 html {
-  background: var(--color-paper);
+  background: var(--color-bg);
   color: var(--color-ink);
 }
 
 body {
   font-family: var(--font-sans);
   font-variant-numeric: lining-nums;
+  font-size: 14px;
 }
 
 a:focus-visible,
 button:focus-visible,
-summary:focus-visible {
-  outline: 2px solid var(--color-person);
-  outline-offset: 2px;
-}
-
-/* The ledger strip grows from the left once, on load. */
-@media (prefers-reduced-motion: no-preference) {
-  .strip-seg {
-    transform-origin: left center;
-    animation: strip-in 700ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
-  }
-  @keyframes strip-in {
-    from {
-      transform: scaleX(0);
-    }
-    to {
-      transform: scaleX(1);
-    }
-  }
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
 }

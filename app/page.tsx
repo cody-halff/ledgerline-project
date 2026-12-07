@@ -1,14 +1,25 @@
 import Link from "next/link";
 import { Actions } from "@/components/Actions";
-import { Header } from "@/components/Header";
+import { DataTable, type Column, type Row } from "@/components/DataTable";
+import { Shell } from "@/components/Shell";
 import { RULES } from "@/lib/engine/rules";
 import { pct, shortDate, usd } from "@/lib/format";
-import { GROUP_STYLE, STRIP_ORDER } from "@/lib/groups";
+import { GROUP_ORDER, GROUP_STYLE, STRIP_ORDER } from "@/lib/groups";
 import { getLatestRun, type LatestRun } from "@/lib/read";
 
 export const dynamic = "force-dynamic";
 
-export default async function StatusPage() {
+const GROUP_COLUMNS: Column[] = [
+  { key: "group", label: "Group", type: "group" },
+  { key: "share", label: "Share of overdue", type: "pct" },
+  { key: "overdue", label: "Overdue", type: "money", total: true },
+  { key: "overdue_n", label: "Overdue invoices", type: "number", total: true },
+  { key: "open", label: "All open", type: "money", total: true },
+  { key: "open_n", label: "Open invoices", type: "number", total: true },
+  { key: "next", label: "What happens" },
+];
+
+export default async function OverviewPage() {
   let run: LatestRun | null = null;
   let problem: string | null = null;
   try {
@@ -19,211 +30,222 @@ export default async function StatusPage() {
 
   if (!run) {
     return (
-      <>
-        <Header current="status" />
-        <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-16">
-          <h1 className="max-w-2xl font-serif text-4xl leading-tight">Nothing has been loaded yet.</h1>
-          <p className="mt-4 max-w-xl text-muted">
-            Load the data room exports to sort every open invoice. It takes about a minute.
-          </p>
-          {problem && (
-            <p className="mt-4 max-w-xl border-l-4 border-card pl-3 text-sm">
-              The database could not be read: {problem}
-            </p>
-          )}
-          <div className="mt-8">
-            <Actions hasData={false} />
-          </div>
-        </main>
-      </>
+      <Shell run={null} current="overview">
+        <h1 className="text-xl font-semibold tracking-tight">Overview</h1>
+        <p className="mt-2 text-muted">Nothing is loaded yet. Loading the data room takes about a minute.</p>
+        {problem && <p className="mt-3 text-card">The database could not be read: {problem}</p>}
+        <div className="mt-4">
+          <Actions hasData={false} />
+        </div>
+      </Shell>
     );
   }
 
   const s = run.summary;
   const g = s.groups;
-  const chase = g.clear_to_chase.overdueAmount;
+  const held = g.disputed.overdueAmount + g.cash_to_apply.overdueAmount + g.on_hold.overdueAmount;
+  const heldN = g.disputed.overdueCount + g.cash_to_apply.overdueCount + g.on_hold.overdueCount;
   const feedFresh = run.feed_date !== null && run.feed_date >= run.as_of;
-  const steps = RULES.reduce<{ before: number }[]>((acc, rule, i) => {
-    const before = i === 0 ? s.open : acc[i - 1].before - g[RULES[i - 1].yes].count;
-    return [...acc, { before }];
+
+  const groupRows: Row[] = GROUP_ORDER.map((key) => ({
+    group: key,
+    share: s.overdueAmount ? (g[key].overdueAmount / s.overdueAmount) * 100 : 0,
+    overdue: g[key].overdueAmount,
+    overdue_n: g[key].overdueCount,
+    open: g[key].amount,
+    open_n: g[key].count,
+    next: GROUP_STYLE[key].next,
+  }));
+
+  const steps = RULES.reduce<number[]>((acc, _rule, i) => {
+    acc.push(i === 0 ? s.open : acc[i - 1] - g[RULES[i - 1].yes].count);
+    return acc;
   }, []);
 
+  const strip = STRIP_ORDER.map((key) => ({ key, share: s.overdueAmount ? (g[key].overdueAmount / s.overdueAmount) * 100 : 0 }))
+    .filter((x) => x.share > 0)
+    .sort((a, b) => b.share - a.share);
+
   return (
-    <>
-      <Header current="status" asOf={run.as_of} />
-      <main className="mx-auto w-full max-w-6xl flex-1 px-6 pt-12 pb-20">
-        <h1 className="max-w-4xl font-serif text-4xl leading-[1.12] tracking-tight sm:text-5xl">
-          {usd(s.overdueAmount)} is overdue. {usd(chase)} of it is waiting on a reminder.
-        </h1>
-        <p className="mt-5 max-w-2xl text-lg text-muted">
-          The rest is disputed, already paid, a failed card, or needs a person. {s.overdue} overdue invoices
-          across {s.overdueCustomers} customers, each sorted into one place with a reason.
-        </p>
+    <Shell run={run} current="overview">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight">Overview</h1>
+          <p className="text-[13px] text-muted">
+            Sorted {new Date(run.finished_at ?? run.started_at).toUTCString().replace("GMT", "UTC")}
+          </p>
+        </div>
+        <Actions hasData />
+      </div>
 
-        <section aria-label="Where the overdue balance sits" className="mt-10">
-          <div className="flex h-14 w-full overflow-hidden rounded-sm">
-            {STRIP_ORDER.map((key, i) => {
-              const share = s.overdueAmount ? (g[key].overdueAmount / s.overdueAmount) * 100 : 0;
-              if (share === 0) return null;
-              return (
-                <div
-                  key={key}
-                  className={`strip-seg ${GROUP_STYLE[key].bg} border-r-2 border-paper last:border-r-0`}
-                  style={{ width: `${share}%`, minWidth: 6, animationDelay: `${i * 60}ms` }}
-                  title={`${GROUP_STYLE[key].label}: ${usd(g[key].overdueAmount)}`}
-                />
-              );
-            })}
+      <section aria-label="Key figures" className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Kpi label="AR overdue" value={usd(s.overdueAmount)} share={pct(s.overdueAmount, s.openAmount)} of="of open AR" note={`${s.overdue} invoices, ${s.overdueCustomers} customers`} />
+        <Kpi label="Waiting on a reminder" value={usd(g.clear_to_chase.overdueAmount)} share={pct(g.clear_to_chase.overdueAmount, s.overdueAmount)} of="of overdue" note={`${g.clear_to_chase.overdueCount} invoices`} />
+        <Kpi label="Held from chasing" value={usd(held)} share={pct(held, s.overdueAmount)} of="of overdue" note={`${heldN} invoices: disputed, paid or on hold`} />
+        <Kpi label="Open AR" value={usd(s.openAmount)} note={`${s.open} invoices`} />
+      </section>
+
+      <section className="mt-6">
+        <h2 className="mb-2 text-[15px] font-semibold">Overdue by group</h2>
+        <DataTable columns={GROUP_COLUMNS} rows={groupRows} defaultSort={{ key: "share", dir: "desc" }} exportName="overdue-by-group" />
+        <div className="mt-3 rounded-lg border border-rule bg-surface p-3">
+          <div className="flex h-9 w-full overflow-hidden rounded-md" role="img" aria-label="Share of overdue balance by group">
+            {strip.map(({ key, share }) => (
+              <div
+                key={key}
+                className={`${GROUP_STYLE[key].bg} flex items-center justify-center border-r border-surface text-[12px] font-semibold text-white last:border-r-0`}
+                style={{ width: `${share}%`, minWidth: 4 }}
+                title={`${GROUP_STYLE[key].label}: ${usd(g[key].overdueAmount)} (${share.toFixed(0)}%)`}
+              >
+                {share >= 5 ? `${share.toFixed(0)}%` : ""}
+              </div>
+            ))}
           </div>
-          <table className="mt-4 w-full text-left text-sm">
-            <caption className="sr-only">Overdue balance by group</caption>
-            <thead className="text-muted">
-              <tr className="border-b border-rule">
-                <th className="py-2 pr-4 font-normal">Where it sits</th>
-                <th className="py-2 pr-4 text-right font-normal">Invoices</th>
-                <th className="py-2 pr-4 text-right font-normal">Overdue</th>
-                <th className="py-2 pr-4 text-right font-normal">Share</th>
-                <th className="hidden py-2 font-normal sm:table-cell">What happens</th>
-              </tr>
-            </thead>
-            <tbody>
-              {STRIP_ORDER.map((key) => (
-                <tr key={key} className="border-b border-rule/70">
-                  <td className="py-2.5 pr-4">
-                    <Link href={`/queue#${key}`} className="inline-flex items-center gap-2.5 font-medium underline-offset-4 hover:underline">
-                      <span aria-hidden className={`inline-block h-3 w-3 rounded-[2px] ${GROUP_STYLE[key].bg}`} />
-                      {GROUP_STYLE[key].label}
-                    </Link>
-                  </td>
-                  <td className="py-2.5 pr-4 text-right">{g[key].overdueCount}</td>
-                  <td className="py-2.5 pr-4 text-right font-medium">{usd(g[key].overdueAmount)}</td>
-                  <td className="py-2.5 pr-4 text-right text-muted">{pct(g[key].overdueAmount, s.overdueAmount)}</td>
-                  <td className="hidden py-2.5 text-muted sm:table-cell">{GROUP_STYLE[key].next}</td>
+          <ul className="mt-2.5 flex flex-wrap gap-x-5 gap-y-1 text-[13px]">
+            {strip.map(({ key, share }) => (
+              <li key={key} className="inline-flex items-center gap-1.5">
+                <span aria-hidden className={`inline-block h-2.5 w-2.5 rounded-sm ${GROUP_STYLE[key].bg}`} />
+                <Link href={`/group/${key}`} className="hover:underline">
+                  {GROUP_STYLE[key].label}
+                </Link>
+                <span className="font-semibold">{share.toFixed(0)}%</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
+      <section className="mt-8 grid gap-6 xl:grid-cols-[1.6fr_1fr]">
+        <div>
+          <h2 className="mb-2 text-[15px] font-semibold">How the {s.open} open invoices were sorted</h2>
+          <div className="overflow-x-auto rounded-lg border border-rule bg-surface">
+            <table className="w-full text-left text-[13px]">
+              <thead>
+                <tr className="border-b border-rule bg-bg/60 text-muted">
+                  <th className="px-3 py-2 font-medium">Order</th>
+                  <th className="px-3 py-2 font-medium">Question asked of each invoice</th>
+                  <th className="px-3 py-2 font-medium">If yes</th>
+                  <th className="px-3 py-2 text-right font-medium">Invoices</th>
+                  <th className="px-3 py-2 text-right font-medium">Amount</th>
+                  <th className="px-3 py-2 text-right font-medium">Carry on</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-
-        <section className="mt-14 grid gap-x-12 gap-y-10 lg:grid-cols-[1.5fr_1fr]">
-          <div>
-            <h2 className="text-xl font-semibold tracking-tight">How the {s.open} open invoices were sorted</h2>
-            <p className="mt-1 max-w-xl text-sm text-muted">
-              Each invoice stops at the first question it answers yes to. This list is drawn from the rules the
-              tool runs, so it always matches what the tool does.
-            </p>
-            <ol className="mt-6">
-              {RULES.map((rule, i) => {
-                const t = g[rule.yes];
-                const before = steps[i].before;
-                const last = i === RULES.length - 1;
-                return (
-                  <li key={rule.id} className="grid grid-cols-[2rem_1fr] gap-x-3 border-t border-rule py-4">
-                    <span className="pt-0.5 text-sm text-muted">{i + 1}</span>
-                    <div className="grid gap-x-6 gap-y-2 sm:grid-cols-[1fr_13rem]">
-                      <div>
-                        <p className="font-medium">{rule.question}</p>
-                        <p className="mt-1 text-sm text-muted">{rule.why}</p>
-                      </div>
-                      <div className="text-sm">
-                        <Link href={`/queue#${rule.yes}`} className={`font-semibold ${GROUP_STYLE[rule.yes].text} underline-offset-4 hover:underline`}>
-                          {t.count} {last ? "left" : "yes"}: {rule.yesLabel}
+              </thead>
+              <tbody>
+                {RULES.map((rule, i) => {
+                  const t = g[rule.yes];
+                  const last = i === RULES.length - 1;
+                  return (
+                    <tr key={rule.id} className="border-b border-rule/70 align-top last:border-b-0">
+                      <td className="px-3 py-2 text-muted">{i + 1}</td>
+                      <td className="px-3 py-2">
+                        {rule.question}
+                        <span className="block text-[12px] text-muted">{rule.why}</span>
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2">
+                        <Link href={`/group/${rule.yes}`} className="inline-flex items-center gap-2 font-medium hover:underline">
+                          <span aria-hidden className={`inline-block h-2.5 w-2.5 rounded-sm ${GROUP_STYLE[rule.yes].bg}`} />
+                          {rule.yesLabel}
                         </Link>
-                        <p className="text-muted">{usd(t.amount)}</p>
-                        {!last && (
-                          <p className="mt-1 text-muted">
-                            {before - t.count} of {before} carry on
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                  </li>
-                );
-              })}
-            </ol>
+                      </td>
+                      <td className="px-3 py-2 text-right">{t.count}</td>
+                      <td className="px-3 py-2 text-right font-medium">{usd(t.amount)}</td>
+                      <td className="px-3 py-2 text-right text-muted">{last ? "" : steps[i] - t.count}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
+          <p className="mt-2 text-[12px] text-muted">
+            An invoice stops at the first yes. The table is generated from the rules the tool runs.
+          </p>
+        </div>
 
-          <div className="space-y-8">
-            <div>
-              <h2 className="text-xl font-semibold tracking-tight">Checks on this run</h2>
-              <dl className="mt-4 divide-y divide-rule border-y border-rule text-sm">
-                <Fact
-                  term="Reminders to a top account without a person reading them"
-                  value={String(s.topAccountSentUnread)}
-                  note="Should always be zero."
-                />
-                <Fact
-                  term="Bank and Stripe receipts read through"
-                  value={shortDate(run.feed_date) || "No file"}
-                  note={feedFresh ? "Fresh. Reminders may go." : "Stale. Reminders to wire, ACH and cheque payers are held."}
-                  warn={!feedFresh}
-                />
-                <Fact
-                  term="Receipts not yet applied in QuickBooks"
-                  value={`${s.unappliedPayments}, ${usd(s.unappliedAmount)}`}
-                  note={`${g.cash_to_apply.count} invoices held because of them.`}
-                />
-                <Fact
-                  term="Support tickets read"
-                  value={String(s.ticketsRead)}
-                  note={
-                    s.aiReads > 0
-                      ? `${s.aiReads} by AI, ${s.ruleReads} flagged by rule.`
-                      : `${s.ruleReads} flagged by rule. AI reading is the next step.`
-                  }
-                />
-                <Fact
-                  term="Top accounts"
-                  value={String(s.topAccounts)}
-                  note={`ARR of ${usd(s.topAccountThreshold)} or more.`}
-                />
-                <Fact
-                  term="Reminders due, each needing approval"
-                  value={String((s.toApprove ?? 0) + s.personRead)}
-                  note={`${s.personRead} of them for a top account, a final notice or the VP Finance.`}
-                />
-                <Fact
-                  term="Sending without review"
-                  value={String(s.autoSend)}
-                  note="Off to begin with. Every reminder is approved until drafts are rarely edited."
-                />
-              </dl>
-            </div>
-            <div className="border-l-4 border-cash pl-4">
-              <p className="font-serif text-2xl leading-snug">120 wrong reminders a year, against none.</p>
-              <p className="mt-2 text-sm text-muted">
-                A tool reading only QuickBooks status would have sent 120 reminders for invoices already paid in
-                the last 12 months. This payment check, replayed on all 2,559 wire, ACH and cheque receipts since
-                2022, held every one.
-              </p>
-              <p className="mt-2 text-sm text-muted">
-                With the bank lines deliberately degraded (cut-off names, typos, blank memos, short payments) it
-                held 99.7%, never proposed a wrong invoice, and sent about one receipt in four to a person. The 7
-                it missed were half-payments from a payer it could not recognise.
-              </p>
-            </div>
-            <div>
-              <Actions hasData />
-              <p className="mt-3 text-xs text-muted">
-                Last sorted {new Date(run.finished_at ?? run.started_at).toUTCString()}. Nothing is sent to
-                customers from this build.
-              </p>
-            </div>
+        <div className="space-y-6">
+          <div>
+            <h2 className="mb-2 text-[15px] font-semibold">Checks on this run</h2>
+            <dl className="divide-y divide-rule rounded-lg border border-rule bg-surface text-[13px]">
+              <Fact term="Sent to a top account unread" value={String(s.topAccountSentUnread)} note="Must be 0" />
+              <Fact term="Sending without review" value={String(s.autoSend)} note="Off until drafts are rarely edited" />
+              <Fact term="Reminders due, needing approval" value={String((s.toApprove ?? 0) + s.personRead)} />
+              <Fact
+                term="Receipts read through"
+                value={shortDate(run.feed_date) || "No file"}
+                note={feedFresh ? "Fresh" : "Stale: non-card reminders held"}
+                warn={!feedFresh}
+              />
+              <Fact term="Receipts not applied" value={`${s.unappliedPayments} (${usd(s.unappliedAmount)})`} note={`Holding ${g.cash_to_apply.count} invoices`} />
+              <Fact
+                term="Tickets read"
+                value={String(s.ticketsRead)}
+                note={s.aiReads > 0 ? `${s.aiReads} by AI, ${s.ruleReads} by rule` : `${s.ruleReads} flagged by rule, AI read not yet on`}
+              />
+              <Fact term="Top accounts" value={String(s.topAccounts)} note={`ARR ${usd(s.topAccountThreshold)} or more`} />
+            </dl>
           </div>
-        </section>
-      </main>
-    </>
+          <div>
+            <h2 className="mb-2 text-[15px] font-semibold">Payment check, replayed on 2,559 past receipts</h2>
+            <div className="overflow-x-auto rounded-lg border border-rule bg-surface">
+              <table className="w-full text-left text-[13px]">
+                <thead>
+                  <tr className="border-b border-rule bg-bg/60 text-muted">
+                    <th className="px-3 py-2 font-medium">Result</th>
+                    <th className="px-3 py-2 text-right font-medium">Bank lines as is</th>
+                    <th className="px-3 py-2 text-right font-medium">Degraded</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[
+                    ["Right invoice outright", "97.4%", "77.0%"],
+                    ["Held among several, to a person", "2.6%", "22.7%"],
+                    ["Wrong invoice proposed", "0", "0"],
+                    ["Paid invoice not held", "0", "7 (0.3%)"],
+                  ].map((r) => (
+                    <tr key={r[0]} className="border-b border-rule/70 last:border-b-0">
+                      <td className="px-3 py-2">{r[0]}</td>
+                      <td className="px-3 py-2 text-right">{r[1]}</td>
+                      <td className="px-3 py-2 text-right">{r[2]}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="mt-2 text-[12px] text-muted">
+              A tool reading QuickBooks status alone would have sent 120 reminders for paid invoices in the last 12
+              months. Degraded: names cut off or mistyped, memos blank, short payments.
+            </p>
+          </div>
+        </div>
+      </section>
+    </Shell>
+  );
+}
+
+function Kpi({ label, value, share, of, note }: { label: string; value: string; share?: string; of?: string; note?: string }) {
+  return (
+    <div className="rounded-lg border border-rule bg-surface px-4 py-3">
+      <p className="text-[13px] text-muted">{label}</p>
+      <p className="mt-1 flex items-baseline gap-2">
+        <span className="text-2xl font-semibold tracking-tight">{value}</span>
+        {share && (
+          <span className="text-[13px] font-medium text-muted">
+            {share} {of}
+          </span>
+        )}
+      </p>
+      {note && <p className="mt-0.5 text-[12px] text-muted">{note}</p>}
+    </div>
   );
 }
 
 function Fact({ term, value, note, warn }: { term: string; value: string; note?: string; warn?: boolean }) {
   return (
-    <div className="grid grid-cols-[1fr_auto] gap-x-4 py-3">
+    <div className="flex items-baseline justify-between gap-4 px-3 py-2">
       <dt>
         {term}
-        {note && <span className={`block ${warn ? "font-medium text-card" : "text-muted"}`}>{note}</span>}
+        {note && <span className={`ml-2 text-[12px] ${warn ? "font-medium text-card" : "text-muted"}`}>{note}</span>}
       </dt>
-      <dd className="text-right text-base font-semibold">{value}</dd>
+      <dd className="whitespace-nowrap font-semibold">{value}</dd>
     </div>
   );
 }

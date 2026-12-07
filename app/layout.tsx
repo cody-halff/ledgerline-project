@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import "@fontsource-variable/schibsted-grotesk";
-import "@fontsource-variable/newsreader";
 import "./globals.css";
 
 export const metadata: Metadata = {

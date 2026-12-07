@@ -47,3 +47,47 @@ export async function getStates(): Promise<InvoiceState[]> {
     db().from("invoice_state").select("*").order("days_past_due", { ascending: false }).range(from, to),
   );
 }
+
+type Raw = Record<string, unknown>;
+
+export async function getTable(table: string, order: string, columns = "*"): Promise<Raw[]> {
+  return fetchAll<Raw>((from, to) => db().from(table).select(columns).order(order).range(from, to) as never);
+}
+
+export async function getOpenInvoices(): Promise<Raw[]> {
+  return fetchAll<Raw>((from, to) =>
+    db()
+      .from("invoices")
+      .select("*")
+      .in("status", ["open", "overdue", "payment_failed"])
+      .order("invoice_id")
+      .range(from, to),
+  );
+}
+
+export async function getUnappliedPayments(): Promise<Raw[]> {
+  return fetchAll<Raw>((from, to) =>
+    db().from("payments").select("*").is("invoice_id", null).order("payment_id").range(from, to),
+  );
+}
+
+export async function getTicketsByIds(ids: string[]): Promise<Raw[]> {
+  if (ids.length === 0) return [];
+  const out: Raw[] = [];
+  for (let i = 0; i < ids.length; i += 150) {
+    const { data, error } = await db()
+      .from("tickets")
+      .select("*")
+      .in("ticket_id", ids.slice(i, i + 150));
+    if (error) throw new Error(error.message);
+    out.push(...((data ?? []) as Raw[]));
+  }
+  return out;
+}
+
+export async function getTicketsForCustomers(customerIds: string[]): Promise<Raw[]> {
+  if (customerIds.length === 0) return [];
+  return fetchAll<Raw>((from, to) =>
+    db().from("tickets").select("*").in("customer_id", customerIds).order("created_at", { ascending: false }).range(from, to),
+  );
+}
