@@ -232,6 +232,18 @@ export default async function OverviewPage() {
                   note={reader.changed.length ? reader.changed.map((c) => c.ticket_id).slice(0, 6).join(", ") : undefined}
                 />
               )}
+              {s.personOnly && (
+                <Fact
+                  term="Reminders only a person may send, last 7 days"
+                  value={String(s.personOnly.thisWeek)}
+                  note={
+                    s.personOnly.thisWeek >= s.personOnly.alertAt
+                      ? `At or over the warning level of ${s.personOnly.alertAt}: the old job is coming back`
+                      : `Second, final and top accounts. Warning at ${s.personOnly.alertAt}`
+                  }
+                  warn={s.personOnly.thisWeek >= s.personOnly.alertAt}
+                />
+              )}
               {s.disputes && (
                 <Fact
                   term="Disputes waiting on a person"

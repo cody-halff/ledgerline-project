@@ -26,6 +26,8 @@ export async function POST() {
       const cleared2 = await db().from(table).delete().neq(table === "pass_checks" ? "ticket_id" : "invoice_id", "");
       if (cleared2.error) throw new Error(cleared2.error.message);
     }
+    const clearedTime = await db().from("time_log").delete().gte("day", "1900-01-01");
+    if (clearedTime.error) throw new Error(clearedTime.error.message);
     const clearedSent = await db().from("reminders").delete().neq("invoice_id", "");
     if (clearedSent.error) throw new Error(clearedSent.error.message);
     const [customers, contacts, contracts, invoices, payments, tickets] = await Promise.all([

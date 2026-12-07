@@ -63,6 +63,7 @@ export function Shell({
           {item("/source", "source", "Source data")}
           {item("/audit", "audit", "Audit trail")}
           {item("/settings", "settings", "Settings")}
+          {item("/wrong", "wrong", "What it gets wrong")}
           {item("/help", "help", "Help")}
         </nav>
       </aside>

@@ -131,6 +131,8 @@ export type Settings = {
   auto_min_reviewed_sends: number;
   auto_min_working_days: number;
   auto_max_edit_rate_pct: number;
+  reply_minutes_assumed: number;
+  person_only_alert_per_week: number;
   /** The date up to which reminders sent outside the tool are on record. Null: nothing loaded yet. */
   reminder_history_through: string | null;
 };

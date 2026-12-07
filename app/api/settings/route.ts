@@ -43,6 +43,8 @@ const EDITABLE: Partial<Record<keyof Settings, (v: unknown) => unknown>> = {
   auto_min_reviewed_sends: whole(0, 1000),
   auto_min_working_days: whole(0, 90),
   auto_max_edit_rate_pct: whole(0, 100),
+  reply_minutes_assumed: whole(0, 600),
+  person_only_alert_per_week: whole(1, 500),
   reminder_history_through: (v) => {
     const text = String(v ?? "").trim();
     if (!text) return "";

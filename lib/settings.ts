@@ -30,6 +30,10 @@ export const DEFAULT_SETTINGS: Settings = {
   auto_min_reviewed_sends: 30,
   auto_min_working_days: 10,
   auto_max_edit_rate_pct: 5,
+  // The plan's assumption for time on replies and chasing, to compare against what is logged.
+  reply_minutes_assumed: 25,
+  // Second reminders, final notices and top accounts stay with a person. Warn if that load grows to this many a week.
+  person_only_alert_per_week: 10,
   // Until this is set, the tool does not know what was sent before it, so nothing sends on its own.
   reminder_history_through: null,
 };
@@ -115,6 +119,14 @@ export const SETTING_META: Record<keyof Settings, { label: string; description: 
   auto_max_edit_rate_pct: {
     label: "Highest share edited before a stage can go automatic",
     description: "If people are still changing the wording more often than this, the template is not ready to send unread.",
+  },
+  reply_minutes_assumed: {
+    label: "Minutes a day assumed for replies and chasing",
+    description: "The plan's figure. The time log on the Disputes page is compared against it.",
+  },
+  person_only_alert_per_week: {
+    label: "Warn when person-only reminders reach",
+    description: "Second reminders, final notices and anything to a top account always need a person. A warning shows if they reach this many in a week.",
   },
   reminder_history_through: {
     label: "Earlier reminders on record through",

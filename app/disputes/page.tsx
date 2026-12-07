@@ -1,5 +1,6 @@
 import { DisputeList, type DisputeItem } from "@/components/DisputeList";
 import { Shell } from "@/components/Shell";
+import { TimeLog } from "@/components/TimeLog";
 import { db } from "@/lib/db";
 import { clockDeadline, getDisputeRows, isPast, type Brief } from "@/lib/disputes";
 import { emailStatus } from "@/lib/email";
@@ -218,6 +219,27 @@ export default async function DisputesPage(props: { searchParams: Promise<{ invo
   }
   const holderRows = [...holders.entries()].sort((a, b) => b[1].held - a[1].held);
 
+  // How quickly each account manager has decided so far: from the brief being sent (or written) to the decision.
+  const decidedBy = new Map<string, number[]>();
+  for (const x of items) {
+    const row = rowById.get(x.item.invoice_id);
+    if (!row?.decided_at) continue;
+    const from = Date.parse(row.sent_to_owner_at ?? row.created_at);
+    const days = Math.max(0, (Date.parse(row.decided_at) - from) / 86_400_000);
+    decidedBy.set(x.item.owner, [...(decidedBy.get(x.item.owner) ?? []), days]);
+  }
+  const pickUp = (name: string) => {
+    const list = [...(decidedBy.get(name) ?? [])].sort((a, b) => a - b);
+    if (list.length === 0) return { decided: 0, median: "None yet" };
+    const mid = list[Math.floor(list.length / 2)];
+    return { decided: list.length, median: mid < 1 ? "Same day" : `${Math.round(mid)} days` };
+  };
+
+  const { data: logRows, error: logErr } = await db().from("time_log").select("day,replies_minutes,chasing_minutes").order("day", { ascending: false }).limit(10);
+  if (logErr) throw new Error(logErr.message);
+  const logDays = (logRows ?? []).map((l) => ({ day: String(l.day), label: shortDate(String(l.day)), replies: Number(l.replies_minutes), chasing: Number(l.chasing_minutes) }));
+  const todayIso = new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
+
   const heldTotal = openItems.reduce((a, x) => a + x.item.amountNumber, 0);
   const creditKnown = openItems.filter((x) => x.item.credit !== null);
   const creditTotal = creditKnown.reduce((a, x) => a + (x.item.credit ?? 0), 0);
@@ -253,12 +275,14 @@ export default async function DisputesPage(props: { searchParams: Promise<{ invo
                 <th className={`${th} text-right`}>Oldest ticket</th>
                 <th className={`${th} text-right`}>Brief not sent</th>
                 <th className={`${th} text-right`}>Past the {settings.dispute_clock_days}-day clock</th>
+                <th className={`${th} text-right`}>Decided so far</th>
+                <th className={`${th} text-right`}>Typical time to decide</th>
               </tr>
             </thead>
             <tbody>
               {holderRows.length === 0 && (
                 <tr>
-                  <td colSpan={7} className={`${td} text-muted`}>
+                  <td colSpan={9} className={`${td} text-muted`}>
                     Nobody is holding a dispute.
                   </td>
                 </tr>
@@ -272,6 +296,8 @@ export default async function DisputesPage(props: { searchParams: Promise<{ invo
                   <td className={`${td} text-right`}>{h.oldest} days</td>
                   <td className={`${td} text-right`}>{h.unsent}</td>
                   <td className={`${td} text-right ${h.late ? "font-medium text-card" : ""}`}>{h.late}</td>
+                  <td className={`${td} text-right`}>{pickUp(name).decided}</td>
+                  <td className={`${td} text-right`}>{pickUp(name).median}</td>
                 </tr>
               ))}
             </tbody>
@@ -279,6 +305,14 @@ export default async function DisputesPage(props: { searchParams: Promise<{ invo
         </div>
         <p className="mt-1.5 text-[12px] text-muted">
           The clock starts when the brief is sent to the owner. Ticket age is counted to the books date, {shortDate(settings.as_of)}.
+        </p>
+      </section>
+
+      <section className="mt-6">
+        <h2 className="mb-2 text-[15px] font-semibold">Time on replies and chasing</h2>
+        <TimeLog today={todayIso} days={logDays} assumed={settings.reply_minutes_assumed} />
+        <p className="mt-1.5 text-[12px] text-muted">
+          The tool cannot see the ar@ inbox yet, so this is entered by hand once a day. With the table above it shows in the first week whether disputes are being picked up.
         </p>
       </section>
 

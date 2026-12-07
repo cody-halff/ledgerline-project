@@ -94,6 +94,8 @@ export default async function SettingsPage() {
     { key: "dispute_clock_days", section: "Checks and limits", label: meta.dispute_clock_days.label, description: meta.dispute_clock_days.description, kind: "number", value: String(settings.dispute_clock_days), unit: "working days" },
     { key: "top_account_count", section: "Checks and limits", label: meta.top_account_count.label, description: meta.top_account_count.description, kind: "number", value: String(settings.top_account_count), unit: "accounts" },
     { key: "escalate_after_days", section: "Checks and limits", label: meta.escalate_after_days.label, description: meta.escalate_after_days.description, kind: "number", value: String(settings.escalate_after_days), unit: "days" },
+    { key: "person_only_alert_per_week", section: "Checks and limits", label: meta.person_only_alert_per_week.label, description: meta.person_only_alert_per_week.description, kind: "number", value: String(settings.person_only_alert_per_week), unit: "a week" },
+    { key: "reply_minutes_assumed", section: "Checks and limits", label: meta.reply_minutes_assumed.label, description: meta.reply_minutes_assumed.description, kind: "number", value: String(settings.reply_minutes_assumed), unit: "minutes" },
     { key: "hold_lookback_days", section: "Checks and limits", label: meta.hold_lookback_days.label, description: meta.hold_lookback_days.description, kind: "number", value: String(settings.hold_lookback_days), unit: "days" },
   ];
 

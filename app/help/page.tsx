@@ -124,6 +124,7 @@ export default async function HelpPage() {
               [<L key="c" href="/group/cash_to_apply">Receipts to apply</L>, "Receipts that have arrived but are not applied, with the invoices each could be for.", "AR Specialist, whoever applies cash"],
               [<L key="a" href="/review">AI Reader checks</L>, `Every ticket read that holds ${usd(s.review_threshold)} or more, to confirm or overrule, and a spot check of tickets the reader passed.`, "AR Specialist"],
               ["Invoices by group", "One table per group with every invoice in it. Sort, filter, export.", "Anyone"],
+              [<L key="w" href="/wrong">What it gets wrong</L>, "Every error and blind spot found on the data room records, with the record it showed up on and whether it is fixed.", "COO, VP Finance"],
               [<L key="s" href="/source">Source data</L>, "The records the tool works from, and where new files are loaded.", "AR Specialist, whoever downloads the bank file"],
               [<L key="t" href="/audit">Audit trail</L>, "Everything the tool or a person did, with when and who.", "VP Finance"],
               [<L key="g" href="/settings">Settings</L>, "The daily run, email delivery, limits and thresholds.", "VP Finance"],

@@ -279,6 +279,14 @@ export async function executeRun() {
     if (q.error) throw new Error(q.error.message);
   }
 
+  const { data: queueRows, error: queueErr } = await supa.from("reminder_queue").select("invoice_id,stage,first_seen_at");
+  if (queueErr) throw new Error(queueErr.message);
+  const weekAgo = Date.now() - 7 * 86_400_000;
+  const topInvoices = new Set(out.states.filter((s) => s.top_account).map((s) => s.invoice_id));
+  const personOnlyThisWeek = (queueRows ?? []).filter(
+    (q) => Date.parse(q.first_seen_at as string) >= weekAgo && (q.stage === "21-day" || q.stage === "45-day" || topInvoices.has(q.invoice_id as string)),
+  ).length;
+
   if (ruleReads.length) {
     const del3 = await supa.from("ticket_reads").delete().eq("source", "rule");
     if (del3.error) throw new Error(del3.error.message);
@@ -303,6 +311,7 @@ export async function executeRun() {
     aiReads: tickets.filter((t) => aiById.has(t.ticket_id)).length,
     readComparison: comparison,
     reader: { tag: readerTag(), stale: staleReads },
+    personOnly: { thisWeek: personOnlyThisWeek, alertAt: settings.person_only_alert_per_week },
     disputes: disputeCounts(out.states, disputeRows, settings),
     reminders: reminderCounts(dueDrafts(out.states, settings), await getReminderRows(), settings),
     review,
