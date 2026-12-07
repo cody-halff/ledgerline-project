@@ -166,11 +166,11 @@ export default async function RemindersPage(props: { searchParams: Promise<{ inv
     <Shell run={run} current="reminders">
       <h1 className="text-xl font-semibold tracking-tight">Reminders to send</h1>
       <p className="text-[13px] text-muted">
-        Each draft is Ledgerline&apos;s own template, filled in. Edit it here, open it in your mail program, send, then mark it sent.
+        Each draft is Ledgerline&apos;s own template, filled in. Edit it here, then send it from the tool or from your own mail.
       </p>
       <section aria-label="Key figures" className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Tile label="To send" value={String(toSend.length)} note={`${usd(toSendAmount)} across these invoices`} />
-        <Tile label="Sent" value={String(sent.length)} note={rows.length > sent.length ? `${rows.length - sent.length} not sent` : "From your own mail"} />
+        <Tile label="Sent" value={String(sent.length)} note={`${sent.filter((r) => r.automatic).length} automatic, ${rows.length - sent.length} not sent`} />
         <Tile label="Edited before sending" value={sent.length ? pct(edited, sent.length) : "No data"} note="Low for two weeks: courtesy and first can send unreviewed" />
         <Tile
           label="Sending without review"
