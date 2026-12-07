@@ -28,68 +28,66 @@ For each ticket, decide:
 
 Be literal and conservative. If a ticket is ambiguous, prefer false and null: a person reviews everything you flag, and a wrong flag wastes their time, but do not miss a customer who plainly says they will not pay or plainly threatens to leave or escalate.`;
 
-const TOOL: Anthropic.Tool = {
-  name: "record_reads",
-  description: "Record the reading of every ticket in the batch.",
-  input_schema: {
-    type: "object",
-    properties: {
-      reads: {
-        type: "array",
-        items: {
-          type: "object",
-          properties: {
-            ticket_id: { type: "string" },
-            about_own_bill: { type: "boolean" },
-            is_dispute: { type: "boolean" },
-            withholding: { type: "boolean" },
-            invoice_ref: { type: ["string", "null"] },
-            claim_type: {
-              type: "string",
-              enum: [
-                "seat_count",
-                "discount_not_applied",
-                "fee_should_be_waived",
-                "tax",
-                "plan_or_billing_period",
-                "price_increase",
-                "duplicate_charge",
-                "cancelled_item_still_billed",
-                "refund_owed",
-                "other",
-                "none",
-              ],
-            },
-            claim_summary: { type: "string" },
-            is_complaint: { type: "boolean" },
-            hold_flags: { type: "array", items: { type: "string", enum: ["legal", "regulator", "chargeback", "cancellation"] } },
-            trigger_sentence: { type: "string" },
+const READ_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["reads"],
+  properties: {
+    reads: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: [
+          "ticket_id",
+          "about_own_bill",
+          "is_dispute",
+          "withholding",
+          "invoice_ref",
+          "claim_type",
+          "claim_summary",
+          "is_complaint",
+          "hold_flags",
+          "trigger_sentence",
+        ],
+        properties: {
+          ticket_id: { type: "string" },
+          about_own_bill: { type: "boolean" },
+          is_dispute: { type: "boolean" },
+          withholding: { type: "boolean" },
+          invoice_ref: { type: "string", description: "Invoice number such as INV-25730, or an empty string when there is none." },
+          claim_type: {
+            type: "string",
+            enum: [
+              "seat_count",
+              "discount_not_applied",
+              "fee_should_be_waived",
+              "tax",
+              "plan_or_billing_period",
+              "price_increase",
+              "duplicate_charge",
+              "cancelled_item_still_billed",
+              "refund_owed",
+              "other",
+              "none",
+            ],
           },
-          required: [
-            "ticket_id",
-            "about_own_bill",
-            "is_dispute",
-            "withholding",
-            "invoice_ref",
-            "claim_type",
-            "claim_summary",
-            "is_complaint",
-            "hold_flags",
-            "trigger_sentence",
-          ],
+          claim_summary: { type: "string" },
+          is_complaint: { type: "boolean" },
+          hold_flags: { type: "array", items: { type: "string", enum: ["legal", "regulator", "chargeback", "cancellation"] } },
+          trigger_sentence: { type: "string" },
         },
       },
     },
-    required: ["reads"],
   },
-};
+} as const;
 
 type ModelRead = {
   ticket_id: string;
   about_own_bill: boolean;
   is_dispute: boolean;
   withholding: boolean;
-  invoice_ref: string | null;
+  invoice_ref: string;
   claim_type: string;
   claim_summary: string;
   is_complaint: boolean;
@@ -116,15 +114,21 @@ async function readBatch(
 
   const res = await client.messages.create({
     model: READ_MODEL,
-    max_tokens: 4000,
+    max_tokens: 6000,
     system: SYSTEM,
-    tools: [TOOL],
-    tool_choice: { type: "tool", name: "record_reads" },
+    output_config: { format: { type: "json_schema", schema: READ_SCHEMA as unknown as Record<string, unknown> } },
     messages: [{ role: "user", content: `Read these ${tickets.length} tickets and record one reading for each.\n\n${blocks}` }],
   });
 
-  const block = res.content.find((c) => c.type === "tool_use");
-  const raw = (block && block.type === "tool_use" ? (block.input as { reads?: ModelRead[] }).reads : null) ?? [];
+  const textBlock = res.content.find((c) => c.type === "text");
+  let raw: ModelRead[] = [];
+  if (textBlock && textBlock.type === "text") {
+    try {
+      raw = (JSON.parse(textBlock.text) as { reads?: ModelRead[] }).reads ?? [];
+    } catch {
+      throw new Error("The model's reply was not valid JSON.");
+    }
+  }
   const wanted = new Set(tickets.map((t) => t.ticket_id));
   const openIds = new Set([...openByCustomer.values()].flat().map((i) => i.invoice_id));
   const byId = new Map(tickets.map((t) => [t.ticket_id, t]));
