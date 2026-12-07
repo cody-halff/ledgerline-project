@@ -11,6 +11,7 @@ export type RunSummary = {
   groups: GroupTotals;
   autoSend: number;
   personRead: number;
+  toApprove: number;
   unappliedPayments: number;
   unappliedAmount: number;
   topAccounts: number;

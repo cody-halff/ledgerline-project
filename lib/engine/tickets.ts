@@ -25,7 +25,8 @@ const HOLD_PATTERNS: { flag: string; re: RegExp }[] = [
 ];
 
 function sentenceAround(text: string, index: number): string {
-  const start = Math.max(text.lastIndexOf(". ", index) + 2, text.lastIndexOf("\n", index) + 1, 0);
+  const dot = text.lastIndexOf(". ", index);
+  const start = dot === -1 ? 0 : dot + 2;
   let end = text.indexOf(". ", index);
   if (end === -1) end = text.length;
   return text.slice(start, Math.min(end + 1, start + 320)).trim();

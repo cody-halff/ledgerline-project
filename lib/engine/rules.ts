@@ -24,20 +24,20 @@ export const RULES: Rule[] = [
     why: "The last collections tool chased a customer who had already paid by wire.",
   },
   {
-    id: "dispute_check",
-    question: "Is the customer disputing this invoice in a support ticket?",
-    yes: "disputed",
-    yesLabel: "Disputed",
-    route: "Hold the reminder. Send a brief to the account manager for a decision.",
-    why: "Policy: do not chase an invoice the customer has disputed.",
-  },
-  {
     id: "escalation_check",
     question: "Does the account have a legal, regulator, chargeback or cancellation ticket?",
     yes: "on_hold",
     yesLabel: "On hold",
     route: "Hold the reminder. Flag to the Head of Support and the account manager.",
     why: "Policy: do not chase a customer with an open support escalation.",
+  },
+  {
+    id: "dispute_check",
+    question: "Is the customer disputing this invoice in a support ticket?",
+    yes: "disputed",
+    yesLabel: "Disputed",
+    route: "Hold the reminder. Send a brief to the account manager for a decision.",
+    why: "Policy: do not chase an invoice the customer has disputed.",
   },
   {
     id: "failed_card",
@@ -68,7 +68,7 @@ export const RULES: Rule[] = [
     question: "Everything else",
     yes: "clear_to_chase",
     yesLabel: "Clear to chase",
-    route: "Reminder for the policy stage. Early stages send on their own.",
+    route: "Reminder drafted for the policy stage. Every one is approved before it sends, for now.",
     why: "No payment, dispute, complaint or sensitivity found.",
   },
 ];

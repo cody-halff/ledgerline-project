@@ -1,0 +1,93 @@
+-- Ledgerline collections desk: database schema.
+-- Run this once in a new Supabase project (SQL editor), then use "Load the data room" in the app.
+
+-- Source tables, loaded from the data room exports ------------------------------------------
+create table public.customers (
+  customer_id text primary key, name text not null, website text, industry text, country text,
+  employees integer, plan text, status text, signup_date date, churn_date date, churn_reason text,
+  billing_frequency text, payment_method text, current_seats integer, current_arr numeric,
+  renewal_date date, account_manager text, acquisition_channel text, accounting_integration text
+);
+create table public.contacts (
+  contact_id text primary key, customer_id text not null, first_name text, last_name text,
+  email text, role text, status text
+);
+create index contacts_customer_idx on public.contacts (customer_id);
+create table public.contracts (
+  id bigint generated always as identity primary key, customer_id text not null, term_start date,
+  term_end date, plan text, seats integer, price_per_seat_per_month numeric, platform_fee numeric,
+  arr numeric, change_type text, prior_arr numeric
+);
+create index contracts_customer_idx on public.contracts (customer_id);
+create table public.invoices (
+  invoice_id text primary key, customer_id text not null, customer_name text, type text,
+  issue_date date, due_date date, service_period_months integer, amount numeric, currency text,
+  status text, paid_date date, payment_method text
+);
+create index invoices_customer_idx on public.invoices (customer_id);
+create index invoices_status_idx on public.invoices (status);
+create table public.payments (
+  payment_id text primary key, received_date date, amount numeric, method text, payer_name text,
+  memo text, applied_date date, invoice_id text
+);
+create index payments_invoice_idx on public.payments (invoice_id);
+create table public.tickets (
+  ticket_id text primary key, created_at timestamp, customer_id text, customer_name text,
+  requester_name text, requester_email text, channel text, subject text, body text, category text,
+  priority text, assignee text, first_response_at timestamp, status text, resolved_at timestamp,
+  csat_rating numeric
+);
+create index tickets_customer_idx on public.tickets (customer_id);
+
+-- Tool state ----------------------------------------------------------------------------------
+create table public.settings (
+  key text primary key, value jsonb not null, label text, description text,
+  updated_at timestamptz not null default now()
+);
+create table public.runs (
+  id bigint generated always as identity primary key, started_at timestamptz not null default now(),
+  finished_at timestamptz, as_of date not null, feed_date date, summary jsonb
+);
+create table public.invoice_state (
+  invoice_id text primary key, run_id bigint, customer_id text not null, grp text not null,
+  reason text not null, rule_id text not null, stage text, days_past_due integer,
+  is_overdue boolean not null default false, top_account boolean not null default false,
+  escalation boolean not null default false, owner text, route text,
+  detail jsonb not null default '{}'::jsonb, updated_at timestamptz not null default now()
+);
+create index invoice_state_grp_idx on public.invoice_state (grp);
+create table public.payment_matches (
+  payment_id text primary key, run_id bigint, how text not null, confidence text not null,
+  candidates jsonb not null default '[]'::jsonb, proposed_invoice_id text,
+  status text not null default 'proposed', decided_by text, decided_at timestamptz
+);
+create table public.ticket_reads (
+  ticket_id text primary key, is_dispute boolean, withholding boolean, invoice_ref text,
+  claim_type text, claim_summary text, is_complaint boolean, hold_flags text[],
+  trigger_sentence text, source text not null default 'rule', model text,
+  read_at timestamptz not null default now()
+);
+create table public.events (
+  id bigint generated always as identity primary key, at timestamptz not null default now(),
+  run_id bigint, invoice_id text, customer_id text, actor text not null default 'tool',
+  action text not null, detail jsonb not null default '{}'::jsonb
+);
+create index events_invoice_idx on public.events (invoice_id);
+
+-- Row level security on, with no policies: only the server key can read or write.
+do $$
+declare t text;
+begin
+  foreach t in array array['customers','contacts','contracts','invoices','payments','tickets',
+                           'settings','runs','invoice_state','payment_matches','ticket_reads','events']
+  loop execute format('alter table public.%I enable row level security', t); end loop;
+end $$;
+
+-- Clears everything before a reload.
+create or replace function public.reset_all() returns void
+language sql security definer set search_path = public as $$
+  truncate table customers, contacts, contracts, invoices, payments, tickets,
+    runs, invoice_state, payment_matches, ticket_reads, events, settings restart identity;
+$$;
+revoke all on function public.reset_all() from public, anon, authenticated;
+grant execute on function public.reset_all() to service_role;

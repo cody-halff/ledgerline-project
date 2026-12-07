@@ -177,8 +177,16 @@ export default async function StatusPage() {
                   value={String(s.topAccounts)}
                   note={`ARR of ${usd(s.topAccountThreshold)} or more.`}
                 />
-                <Fact term="Can go without review" value={String(s.autoSend)} note="Courtesy notes and first reminders, outside the top accounts." />
-                <Fact term="Waiting for a person to read" value={String(s.personRead)} />
+                <Fact
+                  term="Reminders drafted, waiting for approval"
+                  value={String((s.toApprove ?? 0) + s.personRead)}
+                  note={`${s.personRead} of them for a top account, a final notice or the VP Finance.`}
+                />
+                <Fact
+                  term="Sending without review"
+                  value={String(s.autoSend)}
+                  note="Off to begin with. Every reminder is approved until drafts are rarely edited."
+                />
               </dl>
             </div>
             <div className="border-l-4 border-cash pl-4">

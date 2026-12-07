@@ -6,7 +6,8 @@ export const DEFAULT_SETTINGS: Settings = {
   top_account_count: 50,
   escalate_after_days: 90,
   credit_approval_limit: 1000,
-  auto_send_stages: ["courtesy", "7-day"],
+  // Start with nothing sending unreviewed. Turn on courtesy and 7-day once the AR Specialist rarely edits drafts.
+  auto_send_stages: [],
   writeoff_days: 150,
   writeoff_warning_days: 14,
   paid_hold_days: { wire: 5, ach: 5, check: 10 },
@@ -37,7 +38,8 @@ export const SETTING_META: Record<keyof Settings, { label: string; description: 
   },
   auto_send_stages: {
     label: "Stages that send without review",
-    description: "Only for accounts outside the top group with no dispute, complaint or possible payment.",
+    description:
+      "None to begin with: every reminder is approved for the first two weeks. Courtesy and 7-day can be switched on once drafts are rarely edited.",
   },
   writeoff_days: {
     label: "Card write-off age",

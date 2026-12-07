@@ -27,7 +27,7 @@ console.table(sum.groups);
 console.log("unapplied payments", unapplied.length, unapplied.reduce((a, p) => a + p.amount, 0));
 console.table(out.matches.map((m) => ({ id: m.payment_id, how: m.how, conf: m.confidence, cand: m.candidates.join(","), proposed: m.proposed_invoice_id })));
 console.log("top accounts", out.topAccountIds.length, "threshold", out.topAccountThreshold);
-console.log("auto-send", sum.autoSend, "person reads", sum.personRead);
+console.log("auto-send", sum.autoSend, "to approve", sum.toApprove, "person reads", sum.personRead);
 const holds = reads.filter((r) => r.hold_flags.length > 0);
 console.log("rule reads", reads.length, "disputes", reads.filter((r) => r.is_dispute).length, "hold-flag tickets", holds.length);
 for (const h of holds) console.log(" ", h.ticket_id, h.hold_flags.join("+"), "|", (h.trigger_sentence ?? "").slice(0, 150));

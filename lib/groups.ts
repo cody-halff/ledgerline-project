@@ -17,7 +17,7 @@ export const GROUP_STYLE: Record<Group, { bg: string; text: string; label: strin
     bg: "bg-chase",
     text: "text-chase",
     label: "Clear to chase",
-    next: "Reminder for the policy stage.",
+    next: "Reminder drafted. Approve to send.",
   },
   needs_person: {
     bg: "bg-person",

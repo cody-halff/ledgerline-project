@@ -23,6 +23,7 @@ export function summarise(states: InvoiceState[]) {
   const overdueCustomers = new Set<string>();
   let autoSend = 0;
   let personRead = 0;
+  let toApprove = 0;
   for (const s of states) {
     const amt = Number(s.detail.amount ?? 0);
     open += 1;
@@ -37,6 +38,7 @@ export function summarise(states: InvoiceState[]) {
       groups[s.grp].overdueAmount += amt;
     }
     if (s.grp === "clear_to_chase" && s.detail.auto_send === true) autoSend += 1;
+    if (s.grp === "clear_to_chase" && s.stage !== "grace" && s.detail.auto_send !== true) toApprove += 1;
     if (s.grp === "needs_person") personRead += 1;
   }
   return {
@@ -48,5 +50,6 @@ export function summarise(states: InvoiceState[]) {
     groups,
     autoSend,
     personRead,
+    toApprove,
   };
 }

@@ -157,7 +157,32 @@ export function runEngine(input: EngineInput): EngineOutput {
       };
     }
 
-    // 2. Disputed in a ticket?
+    // 2. Escalation on the account? This outranks a dispute: a legal, regulator, chargeback or
+    //    cancellation ticket goes to the Head of Support before anyone sends a corrected invoice.
+    if (custHolds.length > 0) {
+      const flags = [...new Set(custHolds.flatMap((h) => h.hold_flags))];
+      const first = custHolds[0];
+      const alsoDisputed = disputeByInvoice.get(inv.invoice_id) ?? [];
+      return {
+        ...base,
+        grp: "on_hold",
+        rule_id: "escalation_check",
+        reason:
+          `Ticket ${first.ticket_id} raises ${flags.join(" and ")}: "${first.trigger_sentence ?? ""}"` +
+          (alsoDisputed.length ? ` The invoice is also disputed in ${alsoDisputed.map((d) => d.ticket_id).join(", ")}.` : ""),
+        owner: "Head of Support",
+        route: "Head of Support and the account manager agree when chasing can resume.",
+        detail: {
+          ...detail,
+          ticket_ids: [...new Set([...custHolds.map((h) => h.ticket_id), ...alsoDisputed.map((d) => d.ticket_id)])],
+          hold_flags: flags,
+          also_disputed: alsoDisputed.length > 0,
+          read_source: first.source,
+        },
+      };
+    }
+
+    // 3. Disputed in a ticket?
     const disputes = disputeByInvoice.get(inv.invoice_id);
     if (disputes && disputes.length > 0) {
       const first = disputes[0];
@@ -178,21 +203,6 @@ export function runEngine(input: EngineInput): EngineOutput {
           hold_flags: [...new Set(custHolds.flatMap((h) => h.hold_flags))],
           read_source: first.source,
         },
-      };
-    }
-
-    // 3. Escalation on the account?
-    if (custHolds.length > 0) {
-      const flags = [...new Set(custHolds.flatMap((h) => h.hold_flags))];
-      const first = custHolds[0];
-      return {
-        ...base,
-        grp: "on_hold",
-        rule_id: "escalation_check",
-        reason: `Ticket ${first.ticket_id} raises ${flags.join(" and ")}: "${first.trigger_sentence ?? ""}"`,
-        owner: "Head of Support",
-        route: "Head of Support and the account manager agree when chasing can resume.",
-        detail: { ...detail, ticket_ids: custHolds.map((h) => h.ticket_id), hold_flags: flags, read_source: first.source },
       };
     }
 
@@ -254,8 +264,8 @@ export function runEngine(input: EngineInput): EngineOutput {
           : stage === "courtesy"
             ? `Due ${dpd === 0 ? "today" : `in ${-dpd} days`}. Courtesy note is due. No payment, dispute or complaint found.`
             : `${dpd} days past due. ${stage} reminder is due. No payment, dispute or complaint found.`,
-      owner: auto || stage === "grace" ? "Tool" : "AR Specialist",
-      route: stage === "grace" ? "Waiting." : auto ? "Sends on its own." : "Draft prepared for approval.",
+      owner: stage === "grace" ? "Tool" : auto ? "Tool" : "AR Specialist",
+      route: stage === "grace" ? "Waiting." : auto ? "Sends on its own." : "Draft prepared. Approve to send.",
       detail: { ...detail, auto_send: auto },
     };
   });

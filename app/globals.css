@@ -24,7 +24,7 @@ html {
 
 body {
   font-family: var(--font-sans);
-  font-feature-settings: "tnum" 1, "lnum" 1;
+  font-variant-numeric: lining-nums;
 }
 
 a:focus-visible,
