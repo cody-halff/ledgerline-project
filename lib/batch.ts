@@ -1,7 +1,7 @@
 import { db } from "./db";
 import { emailStatus, sendEmail } from "./email";
 import { getLatestRun, getStates } from "./read";
-import { dueDrafts, getReminderRows } from "./reminders";
+import { classify, dueDrafts, getReminderRows } from "./reminders";
 import { getSettings } from "./run";
 
 /**
@@ -18,9 +18,12 @@ export async function sendAutomaticBatch(options: { respectWait: boolean; actor:
   if (!emailStatus(settings.email_mode).ready) throw new Error("No email service is connected, so nothing sends on its own.");
   if (run.feed_date === null || run.feed_date < run.as_of) throw new Error("Held: the bank file is not up to date, so nothing sends on its own.");
   if (run.summary.reader?.stale) throw new Error("Held: some tickets are waiting to be re-read. Refresh first.");
+  if (!settings.reminder_history_through) {
+    throw new Error("Held: no record of reminders sent before the tool has been loaded, so nothing sends on its own.");
+  }
 
-  const due = dueDrafts(states, settings);
-  const done = new Set((await getReminderRows()).map((r) => `${r.invoice_id}|${r.stage}`));
+  // Only reminders that are neither sent, skipped nor inside the minimum gap since the last one.
+  const due = classify(dueDrafts(states, settings), await getReminderRows(), settings).filter((c) => c.status === "to_send");
   const { data: queue, error: qErr } = await supa.from("reminder_queue").select("invoice_id,stage,first_seen_at");
   if (qErr) throw new Error(qErr.message);
   const firstSeen = new Map((queue ?? []).map((q) => [`${q.invoice_id}|${q.stage}`, Date.parse(q.first_seen_at as string)]));
@@ -32,8 +35,7 @@ export async function sendAutomaticBatch(options: { respectWait: boolean; actor:
       state.detail.auto_send === true &&
       !state.top_account &&
       Boolean(draft.to_email) &&
-      !draft.caution &&
-      !done.has(`${draft.invoice_id}|${draft.stage}`),
+      !draft.caution,
   );
   const batch = options.respectWait
     ? qualifying.filter(({ draft }) => (firstSeen.get(`${draft.invoice_id}|${draft.stage}`) ?? Infinity) <= cutoff)

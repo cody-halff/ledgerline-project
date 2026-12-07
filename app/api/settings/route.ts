@@ -1,5 +1,7 @@
 import { db } from "@/lib/db";
-import { executeRun } from "@/lib/run";
+import { getLatestRun } from "@/lib/read";
+import { getReminderRows, stageReadiness } from "@/lib/reminders";
+import { executeRun, getSettings } from "@/lib/run";
 import { SETTING_META } from "@/lib/settings";
 import type { Settings } from "@/lib/types";
 
@@ -37,6 +39,16 @@ const EDITABLE: Partial<Record<keyof Settings, (v: unknown) => unknown>> = {
     return mode;
   },
   auto_send_wait_hours: whole(0, 72),
+  min_days_between_reminders: whole(0, 60),
+  auto_min_reviewed_sends: whole(0, 1000),
+  auto_min_working_days: whole(0, 90),
+  auto_max_edit_rate_pct: whole(0, 100),
+  reminder_history_through: (v) => {
+    const text = String(v ?? "").trim();
+    if (!text) return "";
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(text) || Number.isNaN(Date.parse(text))) throw new Error("Enter the date as YYYY-MM-DD, or leave it empty.");
+    return text;
+  },
   review_threshold: whole(0, 1_000_000),
   credit_approval_limit: whole(0, 1_000_000),
   dispute_clock_days: whole(1, 30),
@@ -64,6 +76,20 @@ export async function POST(request: Request) {
       return { key, value: check(changes[key]), label: SETTING_META[key].label, description: SETTING_META[key].description };
     });
     const supa = db();
+    // A stage can only be switched to automatic once it has earned it under full review.
+    const turningOn = rows.find((r) => r.key === "auto_send_stages");
+    if (turningOn) {
+      const [settings, reminderRows, run] = await Promise.all([getSettings(), getReminderRows(), getLatestRun()]);
+      const context = {
+        spotMisses: run?.summary.review?.passMissed ?? 0,
+        historyLoaded: Boolean(settings.reminder_history_through),
+        feedFresh: Boolean(run && run.feed_date !== null && run.feed_date >= run.as_of),
+      };
+      for (const stage of (turningOn.value as string[]).filter((st) => !settings.auto_send_stages.includes(st))) {
+        const r = stageReadiness(stage, reminderRows, settings, context);
+        if (!r.ready) throw new Error(`Not yet: ${r.unmet.join("; ")}.`);
+      }
+    }
     const up = await supa.from("settings").upsert(rows);
     if (up.error) throw new Error(up.error.message);
     await supa.from("events").insert({

@@ -23,8 +23,8 @@ export type RunSummary = {
   reader?: { tag: string; stale: number };
   history?: { month: string; overdue: number; invoices: number }[];
   disputes?: { toDecide: number; toApprove: number; toReissue: number; pastClock: number; notSent: number; corrected: number; stands: number };
-  reminders?: { toSend: number; sent: number; edited: number; skipped: number };
-  review?: { threshold: number; toReview: number; toReviewAmount: number; confirmed: number; rejected: number };
+  reminders?: { toSend: number; waiting?: number; sent: number; edited: number; skipped: number; beforeTool?: number };
+  review?: { threshold: number; toReview: number; toReviewAmount: number; confirmed: number; rejected: number; passAgreed?: number; passMissed?: number };
   topAccountSentUnread: number;
 };
 

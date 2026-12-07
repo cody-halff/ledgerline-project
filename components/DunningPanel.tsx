@@ -12,6 +12,11 @@ export type DunningStage = {
   canAuto: boolean;
   auto: boolean;
   locked: string | null;
+  /** Under full review so far: how many sent, how many edited first. */
+  reviewed: number;
+  edited: string;
+  ready: boolean;
+  unmet: string[];
 };
 
 const th = "px-3 py-2 text-left text-[12px] font-medium text-muted whitespace-nowrap";
@@ -89,6 +94,8 @@ export function DunningPanel({
               <th className={th}>When</th>
               <th className={th}>Wording</th>
               <th className={`${th} text-right`}>Due today</th>
+              <th className={`${th} text-right`}>Reviewed sends</th>
+              <th className={`${th} text-right`}>Edited first</th>
               <th className={th}>Sending</th>
               <th className={th}>
                 <span className="sr-only">Change</span>
@@ -102,12 +109,17 @@ export function DunningPanel({
                 <td className={td}>{s.when}</td>
                 <td className={td}>{s.template}</td>
                 <td className={`${td} text-right`}>{s.due}</td>
+                <td className={`${td} text-right`}>{s.reviewed}</td>
+                <td className={`${td} text-right`}>{s.edited}</td>
                 <td className={td}>
                   {s.canAuto ? (
                     s.auto ? (
                       <span className="font-medium text-cash">Automatic</span>
                     ) : (
-                      "Reviewed by a person"
+                      <>
+                        Reviewed by a person
+                        {!s.ready && <span className="block text-[12px] text-muted">Automatic is locked: {s.unmet.join("; ")}</span>}
+                      </>
                     )
                   ) : (
                     <>
@@ -122,7 +134,7 @@ export function DunningPanel({
                       aria-checked={s.auto}
                       aria-label={`Send the ${s.label.toLowerCase()} automatically`}
                       onClick={() => toggle(s)}
-                      disabled={busy !== null}
+                      disabled={busy !== null || (!s.auto && !s.ready)}
                       className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors disabled:opacity-50 ${s.auto ? "bg-cash" : "bg-faint"}`}
                     >
                       <span className={`inline-block h-4 w-4 rounded-full bg-surface transition-transform ${s.auto ? "translate-x-[18px]" : "translate-x-0.5"}`} />
@@ -135,7 +147,7 @@ export function DunningPanel({
               <td className={`${td} font-medium`}>Any reminder to a top-50 account</td>
               <td className={td}>Any stage</td>
               <td className={td}>Same templates</td>
-              <td className={td} />
+              <td className={td} colSpan={3} />
               <td className={td} colSpan={2}>
                 Always reviewed <span className="text-muted">COO&apos;s condition</span>
               </td>

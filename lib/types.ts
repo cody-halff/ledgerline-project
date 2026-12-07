@@ -127,4 +127,10 @@ export type Settings = {
   daily_run: "every_day" | "weekdays" | "off";
   email_mode: "test" | "live";
   auto_send_wait_hours: number;
+  min_days_between_reminders: number;
+  auto_min_reviewed_sends: number;
+  auto_min_working_days: number;
+  auto_max_edit_rate_pct: number;
+  /** The date up to which reminders sent outside the tool are on record. Null: nothing loaded yet. */
+  reminder_history_through: string | null;
 };

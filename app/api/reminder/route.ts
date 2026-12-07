@@ -31,6 +31,7 @@ export async function POST(request: Request) {
       body?: string;
       tone?: unknown;
       force?: boolean;
+      reason?: string;
     };
     const action = String(body.action ?? "");
     const invoiceId = String(body.invoice_id ?? "");
@@ -41,7 +42,7 @@ export async function POST(request: Request) {
     const finish = async (extra: Record<string, unknown> = {}) => {
       // Keep the sidebar count in step without re-sorting everything.
       const latest = await getLatestRun();
-      const counts = reminderCounts(due, await getReminderRows());
+      const counts = reminderCounts(due, await getReminderRows(), settings);
       if (latest) await supa.from("runs").update({ summary: { ...latest.summary, reminders: counts } }).eq("id", latest.id);
       return Response.json({ ok: true, reminders: counts, ...extra });
     };
@@ -145,6 +146,7 @@ export async function POST(request: Request) {
           body: text,
           edited,
           tone: body.tone ?? null,
+          skip_reason: action === "skipped" ? String(body.reason ?? "other").slice(0, 40) : null,
           sent_at: new Date().toISOString(),
         },
         { onConflict: "invoice_id,stage" },
@@ -156,7 +158,7 @@ export async function POST(request: Request) {
       customer_id: state.customer_id,
       actor: "AR Specialist",
       action: action === "sent" ? "reminder_marked_sent" : action === "skipped" ? "reminder_skipped" : "reminder_mark_undone",
-      detail: { stage: draft.stage, to: draft.to_email, edited },
+      detail: { stage: draft.stage, to: draft.to_email, edited, reason: action === "skipped" ? (body.reason ?? "other") : undefined },
     });
 
     return finish();

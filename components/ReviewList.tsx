@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { Fragment, useState } from "react";
+import { ReasonDialog } from "./ReasonDialog";
 
 export type ReviewItem = {
   ticket_id: string;
@@ -52,7 +53,6 @@ export function ReviewList({ items, threshold }: { items: ReviewItem[]; threshol
   const [tab, setTab] = useState<ReviewItem["state"]>(firstWithItems);
   const [busy, setBusy] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState<string | null>(null);
-  const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   // Which tickets have their text open, keyed by card then ticket. The flagged ticket starts open.
   const [closed, setClosed] = useState<Record<string, boolean>>({});
@@ -70,7 +70,6 @@ export function ReviewList({ items, threshold }: { items: ReviewItem[]; threshol
       const body = await res.json();
       if (!body.ok) throw new Error(body.error ?? "The check was not saved.");
       setRejecting(null);
-      setNote("");
       router.refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -80,10 +79,23 @@ export function ReviewList({ items, threshold }: { items: ReviewItem[]; threshol
   }
 
   const shown = items.filter((i) => i.state === tab);
+  const overruling = items.find((i) => i.ticket_id === rejecting);
   const btn = "h-8 rounded-md px-3 text-[13px] font-medium disabled:opacity-50";
 
   return (
     <div>
+      {overruling && (
+        <ReasonDialog
+          title="Why is this not a reason to hold?"
+          lead={`${overruling.customer}: the reader said "${overruling.suggestion.action}" Overruling releases the hold now.`}
+          label="Your reason. It is kept on the record and shown to the reader on later tickets."
+          confirmLabel="Release the hold"
+          busy={busy !== null}
+          error={error}
+          onConfirm={(reason) => send(overruling.ticket_id, "rejected", reason)}
+          onCancel={() => setRejecting(null)}
+        />
+      )}
       <div role="tablist" aria-label="Reads by status" className="flex flex-wrap gap-1 border-b border-rule">
         {TABS.map((t) => {
           const n = items.filter((i) => i.state === t.key).length;
@@ -102,7 +114,7 @@ export function ReviewList({ items, threshold }: { items: ReviewItem[]; threshol
           );
         })}
       </div>
-      {error && (
+      {error && !overruling && (
         <p role="alert" className="mt-3 text-[13px] font-medium text-card">
           {error}
         </p>
@@ -132,11 +144,11 @@ export function ReviewList({ items, threshold }: { items: ReviewItem[]; threshol
                         </button>
                         <button
                           onClick={() => {
-                            setRejecting(rejecting === i.ticket_id ? null : i.ticket_id);
-                            setNote("");
+                            setError(null);
+                            setRejecting(i.ticket_id);
                           }}
                           disabled={busy !== null}
-                          aria-expanded={rejecting === i.ticket_id}
+                          aria-haspopup="dialog"
                           className={`${btn} border border-rule bg-surface`}
                         >
                           Not a reason to hold
@@ -151,29 +163,6 @@ export function ReviewList({ items, threshold }: { items: ReviewItem[]; threshol
                   </div>
                 </div>
 
-                {rejecting === i.ticket_id && (
-                  <form
-                    className="flex flex-wrap items-end gap-2 border-b border-rule px-4 py-3"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      send(i.ticket_id, "rejected", note);
-                    }}
-                  >
-                    <label className="min-w-0 flex-1">
-                      <span className="text-muted">Why not? The reader is shown this on later tickets.</span>
-                      <input
-                        value={note}
-                        onChange={(e) => setNote(e.target.value)}
-                        maxLength={500}
-                        autoFocus
-                        className="mt-1 block h-8 w-full rounded-md border border-rule bg-surface px-2"
-                      />
-                    </label>
-                    <button type="submit" disabled={busy !== null} className={`${btn} bg-ink text-surface`}>
-                      {busy === i.ticket_id ? "Releasing…" : "Release hold"}
-                    </button>
-                  </form>
-                )}
 
                 <div className="grid gap-4 p-4 xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
                   <section aria-label="AI Reader suggestion" className={`rounded-md border-l-4 px-4 py-3 ${accent}`}>

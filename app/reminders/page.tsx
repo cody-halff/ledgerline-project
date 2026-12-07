@@ -6,7 +6,7 @@ import { Shell } from "@/components/Shell";
 import { db } from "@/lib/db";
 import { dayCount, pct, shortDate, usd } from "@/lib/format";
 import { getLatestRun, getStates, getTicketsForCustomers } from "@/lib/read";
-import { dueDrafts, getReminderRows } from "@/lib/reminders";
+import { classify, dueDrafts, getReminderRows, stageReadiness } from "@/lib/reminders";
 import { getSettings } from "@/lib/run";
 import type { TicketRead } from "@/lib/types";
 
@@ -42,8 +42,8 @@ export default async function RemindersPage(props: { searchParams: Promise<{ inv
     );
   }
   const [settings, states, rows] = await Promise.all([getSettings(), getStates(), getReminderRows()]);
-  const due = dueDrafts(states, settings);
-  const done = new Map(rows.map((r) => [`${r.invoice_id}|${r.stage}`, r]));
+  const due = classify(dueDrafts(states, settings), rows, settings);
+  const historyLoaded = Boolean(settings.reminder_history_through);
 
   const customerIds = [...new Set(due.map((d) => d.state.customer_id))];
   const tickets = await getTicketsForCustomers(customerIds);
@@ -60,9 +60,8 @@ export default async function RemindersPage(props: { searchParams: Promise<{ inv
   const day = (v: unknown) => shortDate(stamp(v).slice(0, 10));
 
   const items: ReminderItem[] = due
-    .map(({ state, draft }) => {
+    .map(({ state, draft, status, row, last, notBefore }) => {
       const d = state.detail as D;
-      const row = done.get(`${draft.invoice_id}|${draft.stage}`);
       const stale = ((d.stale_contacts as D[] | undefined) ?? []).map((c) => String(c.name));
       const amount = Number(d.amount ?? 0);
       const item: ReminderItem = {
@@ -90,7 +89,14 @@ export default async function RemindersPage(props: { searchParams: Promise<{ inv
           { label: "Pays by", value: String(d.payment_method ?? "") },
           { label: "Group", value: state.grp === "needs_person" ? "Needs a person" : "Clear to chase" },
           { label: "Reminder due", value: STAGE_LABEL[draft.stage] ?? draft.stage },
-          { label: "Earlier reminders", value: "None on record" },
+          {
+            label: "Earlier reminders",
+            value: last
+              ? `${STAGE_LABEL[last.stage] ?? last.stage}, ${shortDate(last.sent_at.slice(0, 10))}${last.delivery === "before_tool" ? " (before the tool)" : ""}`
+              : historyLoaded
+                ? "None on record"
+                : "Not loaded: check the ar@ sent folder",
+          },
           { label: "Owner", value: state.owner },
           { label: "Plan", value: String(d.plan ?? "") },
           { label: "ARR", value: d.arr === null || d.arr === undefined ? "" : usd(Number(d.arr)) },
@@ -103,7 +109,9 @@ export default async function RemindersPage(props: { searchParams: Promise<{ inv
         body: row?.body ?? draft.body,
         caution: draft.caution,
         placeholderLink: settings.payment_link_base,
-        status: row ? (row.status === "sent" ? "sent" : "skipped") : "to_send",
+        status,
+        waitingNote: status === "waiting" && last && notBefore ? `Last reminder ${shortDate(last.sent_at.slice(0, 10))}. Not before ${shortDate(notBefore)}` : null,
+        historyWarning: historyLoaded ? null : "No record of reminders sent before the tool has been loaded. Check the ar@ sent folder before sending this.",
         doneAt: row ? shortDate(row.sent_at.slice(0, 10)) : null,
         edited: row?.edited ?? false,
         auto: state.grp === "clear_to_chase" && state.detail.auto_send === true && !state.top_account && Boolean(draft.to_email) && !draft.caution,
@@ -112,7 +120,9 @@ export default async function RemindersPage(props: { searchParams: Promise<{ inv
             ? `Tool, test inbox${row.automatic ? ", automatic" : ""}`
             : row.delivery === "tool"
               ? `Tool${row.automatic ? ", automatic" : ""}`
-              : "Own mail"
+              : row.delivery === "before_tool"
+                ? "Before the tool"
+                : "Own mail"
           : null,
         tickets: (ticketsByCustomer.get(state.customer_id) ?? []).slice(0, 8).map((t) => ({
           ticket_id: String(t.ticket_id),
@@ -129,9 +139,9 @@ export default async function RemindersPage(props: { searchParams: Promise<{ inv
     .sort((a, b) => Number(b.late > 0) - Number(a.late > 0) || b.amount - a.amount)
     .map(({ item }) => item);
 
-  const toSend = due.filter((d) => !done.has(`${d.draft.invoice_id}|${d.draft.stage}`));
+  const toSend = due.filter((d) => d.status === "to_send");
   const toSendAmount = toSend.reduce((a, d) => a + Number((d.state.detail as D).amount ?? 0), 0);
-  const sent = rows.filter((r) => r.status === "sent");
+  const sent = rows.filter((r) => r.status === "sent" && r.delivery !== "before_tool");
   const edited = sent.filter((r) => r.edited).length;
 
   const email = emailStatus(settings.email_mode);
@@ -142,7 +152,14 @@ export default async function RemindersPage(props: { searchParams: Promise<{ inv
     "21-day": `${settings.stage_days.second} days past due`,
     "45-day": `${settings.stage_days.final} days past due`,
   };
-  const stages: DunningStage[] = (Object.keys(TEMPLATES) as ReminderStage[]).map((key) => ({
+  const feedIsFresh = run.feed_date !== null && run.feed_date >= run.as_of;
+  const stages: DunningStage[] = (Object.keys(TEMPLATES) as ReminderStage[]).map((key) => {
+    const r = stageReadiness(key, rows, settings, { spotMisses: run.summary.review?.passMissed ?? 0, historyLoaded, feedFresh: feedIsFresh });
+    return {
+    reviewed: r.reviewed,
+    edited: r.editRate === null ? "No data" : `${Math.round(r.editRate)}%`,
+    ready: r.ready,
+    unmet: r.unmet,
     key,
     label: { courtesy: "Courtesy note", "7-day": "First reminder", "21-day": "Second reminder", "45-day": "Final notice" }[key],
     when: WHEN[key],
@@ -151,7 +168,8 @@ export default async function RemindersPage(props: { searchParams: Promise<{ inv
     canAuto: key === "courtesy" || key === "7-day",
     auto: settings.auto_send_stages.includes(key),
     locked: key === "21-day" ? "offers to split payments" : key === "45-day" ? "threatens suspension" : null,
-  }));
+    };
+  });
   const queued = items.filter((i) => i.auto && i.status === "to_send").length;
   const feedFresh = run.feed_date !== null && run.feed_date >= run.as_of;
   const blocked = !email.ready
@@ -160,7 +178,9 @@ export default async function RemindersPage(props: { searchParams: Promise<{ inv
       ? "Held: the bank file is not up to date."
       : run.summary.reader?.stale
         ? "Held: tickets are waiting to be re-read. Refresh first."
-        : null;
+        : !historyLoaded
+          ? "Held: no record of reminders sent before the tool has been loaded. Add the tracker file under Source data."
+          : null;
 
   return (
     <Shell run={run} current="reminders">

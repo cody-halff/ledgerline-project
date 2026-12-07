@@ -47,7 +47,9 @@ export type ReminderItem = {
   body: string;
   caution: string | null;
   placeholderLink: string | null;
-  status: "to_send" | "sent" | "skipped";
+  status: "to_send" | "sent" | "skipped" | "waiting";
+  waitingNote: string | null;
+  historyWarning: string | null;
   doneAt: string | null;
   edited: boolean;
   /** Its stage is set to automatic and it qualifies, so it goes with the batch unless taken out. */
@@ -58,6 +60,7 @@ export type ReminderItem = {
 
 const TABS: { key: ReminderItem["status"]; label: string; empty: string }[] = [
   { key: "to_send", label: "To send", empty: "No reminders are due." },
+  { key: "waiting", label: "Inside the gap", empty: "No reminder is waiting on the minimum gap since the last one." },
   { key: "sent", label: "Sent", empty: "Nothing marked as sent yet." },
   { key: "skipped", label: "Not sent", empty: "Nothing has been skipped." },
 ];
@@ -171,12 +174,12 @@ export function ReminderList({
     }
   }
 
-  async function mark(i: ReminderItem, action: "sent" | "skipped" | "undo") {
+  async function mark(i: ReminderItem, action: "sent" | "skipped" | "undo", reason?: string) {
     const e = editOf(i);
     setBusy(i.invoice_id);
     setError(null);
     try {
-      await post({ action, invoice_id: i.invoice_id, subject: e.subject, body: e.body, tone: e.tone });
+      await post({ action, invoice_id: i.invoice_id, subject: e.subject, body: e.body, tone: e.tone, reason });
       if (action !== "undo") remember(i.invoice_id, null);
       setOpen(null);
       router.refresh();
@@ -225,7 +228,7 @@ export function ReminderList({
                 <th className={th}>Status</th>
                 <th className={th}>Reminder</th>
                 <th className={th}>To</th>
-                {tab !== "to_send" && <th className={th}>{tab === "sent" ? "Sent" : "Decided"}</th>}
+                {tab !== "to_send" && <th className={th}>{tab === "sent" ? "Sent" : tab === "waiting" ? "Why it waits" : "Decided"}</th>}
                 {tab === "sent" && <th className={th}>Edited</th>}
                 {tab === "sent" && <th className={th}>How</th>}
                 <th className={th}>
@@ -273,11 +276,11 @@ export function ReminderList({
                         {i.auto && i.status === "to_send" && <span className="ml-1.5 text-[12px] font-medium text-cash">Automatic</span>}
                       </td>
                       <td className={td}>{i.to_name ?? <span className="font-medium text-card">No contact</span>}</td>
-                      {tab !== "to_send" && <td className={`${td} whitespace-nowrap`}>{i.doneAt}</td>}
+                      {tab !== "to_send" && <td className={`${td} whitespace-nowrap`}>{tab === "waiting" ? i.waitingNote : i.doneAt}</td>}
                       {tab === "sent" && <td className={td}>{i.edited ? "Yes" : "No"}</td>}
                       {tab === "sent" && <td className={`${td} whitespace-nowrap`}>{i.how}</td>}
                       <td className={`${td} text-right whitespace-nowrap`}>
-                        {i.status === "to_send" ? (
+                        {i.status === "waiting" ? null : i.status === "to_send" ? (
                           <button
                             onClick={(ev) => {
                               ev.stopPropagation();
@@ -305,7 +308,7 @@ export function ReminderList({
                     </tr>
                     {isOpen && (
                       <tr className="border-b border-rule bg-bg">
-                        <td colSpan={tab === "sent" ? 11 : tab === "skipped" ? 9 : 8} className="px-3 pt-1 pb-4">
+                        <td colSpan={tab === "sent" ? 11 : tab === "to_send" ? 8 : 9} className="px-3 pt-1 pb-4">
                           <div className="mb-3 rounded-md border border-rule bg-surface">
                             <p className="border-b border-rule px-3 py-2">
                               <span className="font-semibold">Why a reminder is due </span>
@@ -353,7 +356,11 @@ export function ReminderList({
                               </div>
                               {i.status !== "to_send" && (
                                 <p className="mt-3 pl-[5.25rem] text-muted">
-                                  {i.status === "sent" ? `Marked sent ${i.doneAt}. This is the wording that went.` : `Marked not to send ${i.doneAt}.`}
+                                  {i.status === "sent"
+                                    ? `Marked sent ${i.doneAt}. This is the wording that went.`
+                                    : i.status === "waiting"
+                                      ? `${i.waitingNote}. This is the draft that will be due then.`
+                                      : `Marked not to send ${i.doneAt}.`}
                                 </p>
                               )}
                               <div className={`mt-3 flex flex-wrap items-center gap-2 pl-[5.25rem] ${i.status !== "to_send" ? "hidden" : ""}`}>
@@ -389,9 +396,20 @@ export function ReminderList({
                                 >
                                   {copied === i.invoice_id ? "Copied" : "Copy"}
                                 </button>
-                                <button onClick={() => mark(i, "skipped")} disabled={busy !== null} className={`${btn} border border-rule bg-surface`}>
-                                  Don&apos;t send
-                                </button>
+                                <select
+                                  aria-label="Don't send this reminder, and why"
+                                  value=""
+                                  disabled={busy !== null}
+                                  onChange={(ev) => ev.target.value && mark(i, "skipped", ev.target.value)}
+                                  className={`${btn} border border-rule bg-surface`}
+                                >
+                                  <option value="">Don&apos;t send because…</option>
+                                  <option value="already_paid">The customer has already paid</option>
+                                  <option value="dispute_or_complaint">There is a dispute or complaint</option>
+                                  <option value="already_chased">They were chased another way</option>
+                                  <option value="customer_asked">The customer asked for time</option>
+                                  <option value="other">Another reason</option>
+                                </select>
                                 {edited && (
                                   <button onClick={() => patch(i, { subject: i.subject, body: i.body, tone: null, checkedFor: null })} className="text-accent hover:underline">
                                     Reset to template
@@ -452,6 +470,12 @@ export function ReminderList({
                                         )}
                                       </td>
                                     </tr>
+                                    {i.historyWarning && (
+                                      <tr className="border-b border-rule/70 last:border-b-0">
+                                        <td className={`${td} font-medium text-card`}>Look</td>
+                                        <td className={td}>{i.historyWarning}</td>
+                                      </tr>
+                                    )}
                                     {i.caution && (
                                       <tr className="border-b border-rule/70 last:border-b-0">
                                         <td className={`${td} font-medium text-card`}>Look</td>

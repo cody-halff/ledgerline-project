@@ -24,6 +24,14 @@ export const DEFAULT_SETTINGS: Settings = {
   email_mode: "test",
   // An automatic reminder waits this long in the queue before the daily run sends it, so a person can pull it.
   auto_send_wait_hours: 20,
+  // Whatever the stage, an invoice is not chased again within this many days of its last reminder.
+  min_days_between_reminders: 7,
+  // What a stage must show under full review before it may send on its own.
+  auto_min_reviewed_sends: 30,
+  auto_min_working_days: 10,
+  auto_max_edit_rate_pct: 5,
+  // Until this is set, the tool does not know what was sent before it, so nothing sends on its own.
+  reminder_history_through: null,
 };
 
 export const SETTING_META: Record<keyof Settings, { label: string; description: string }> = {
@@ -91,6 +99,27 @@ export const SETTING_META: Record<keyof Settings, { label: string; description: 
   email_mode: {
     label: "Email delivery",
     description: "Test sends everything to the test inbox. Live sends to the billing contact and needs a verified sender address.",
+  },
+  min_days_between_reminders: {
+    label: "Minimum days between reminders on one invoice",
+    description: "Whatever stage has come up, an invoice is not chased again inside this gap.",
+  },
+  auto_min_reviewed_sends: {
+    label: "Reviewed sends before a stage can go automatic",
+    description: "How many reminders at a stage a person must have read and sent first.",
+  },
+  auto_min_working_days: {
+    label: "Working days of review before a stage can go automatic",
+    description: "Counted from the first reviewed send at that stage.",
+  },
+  auto_max_edit_rate_pct: {
+    label: "Highest share edited before a stage can go automatic",
+    description: "If people are still changing the wording more often than this, the template is not ready to send unread.",
+  },
+  reminder_history_through: {
+    label: "Earlier reminders on record through",
+    description:
+      "Set when a reminder-history file is loaded. Leave empty and nothing sends automatically. Enter a date by hand only if you are sure nothing was sent outside the tool before it.",
   },
   auto_send_wait_hours: {
     label: "Wait before an automatic reminder sends",

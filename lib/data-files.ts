@@ -12,8 +12,7 @@ export function readCsv(name: string): Record<string, string>[] {
 const blank = (v: string | undefined) => (v === undefined || v === "" ? null : v);
 const num = (v: string | undefined) => (v === undefined || v === "" ? null : Number(v));
 
-export function loadCustomers() {
-  return readCsv("customers.csv").map((r) => ({
+export const toCustomer = (r: Record<string, string>) => ({
     customer_id: r.customer_id,
     name: r.name,
     website: blank(r.website),
@@ -33,11 +32,10 @@ export function loadCustomers() {
     account_manager: blank(r.account_manager),
     acquisition_channel: blank(r.acquisition_channel),
     accounting_integration: blank(r.accounting_integration),
-  }));
-}
+});
+export const loadCustomers = () => readCsv("customers.csv").map(toCustomer);
 
-export function loadContacts() {
-  return readCsv("contacts.csv").map((r) => ({
+export const toContact = (r: Record<string, string>) => ({
     contact_id: r.contact_id,
     customer_id: r.customer_id,
     first_name: blank(r.first_name),
@@ -45,11 +43,10 @@ export function loadContacts() {
     email: blank(r.email),
     role: blank(r.role),
     status: blank(r.status),
-  }));
-}
+});
+export const loadContacts = () => readCsv("contacts.csv").map(toContact);
 
-export function loadContracts() {
-  return readCsv("contracts.csv").map((r) => ({
+export const toContract = (r: Record<string, string>) => ({
     customer_id: r.customer_id,
     term_start: blank(r.term_start),
     term_end: blank(r.term_end),
@@ -60,11 +57,10 @@ export function loadContracts() {
     arr: num(r.arr),
     change_type: blank(r.change_type),
     prior_arr: num(r.prior_arr),
-  }));
-}
+});
+export const loadContracts = () => readCsv("contracts.csv").map(toContract);
 
-export function loadInvoices() {
-  return readCsv("invoices.csv").map((r) => ({
+export const toInvoice = (r: Record<string, string>) => ({
     invoice_id: r.invoice_id,
     customer_id: r.customer_id,
     customer_name: blank(r.customer_name),
@@ -77,11 +73,10 @@ export function loadInvoices() {
     status: r.status,
     paid_date: blank(r.paid_date),
     payment_method: blank(r.payment_method),
-  }));
-}
+});
+export const loadInvoices = () => readCsv("invoices.csv").map(toInvoice);
 
-export function loadPayments() {
-  return readCsv("payments.csv").map((r) => ({
+export const toPayment = (r: Record<string, string>) => ({
     payment_id: r.payment_id,
     received_date: r.received_date,
     amount: Number(r.amount),
@@ -90,11 +85,10 @@ export function loadPayments() {
     memo: blank(r.memo),
     applied_date: blank(r.applied_date),
     invoice_id: blank(r.invoice_id),
-  }));
-}
+});
+export const loadPayments = () => readCsv("payments.csv").map(toPayment);
 
-export function loadTickets() {
-  return readCsv("tickets.csv").map((r) => ({
+export const toTicket = (r: Record<string, string>) => ({
     ticket_id: r.ticket_id,
     created_at: r.created_at,
     customer_id: blank(r.customer_id),
@@ -111,5 +105,5 @@ export function loadTickets() {
     status: blank(r.status),
     resolved_at: blank(r.resolved_at),
     csat_rating: num(r.csat_rating),
-  }));
-}
+});
+export const loadTickets = () => readCsv("tickets.csv").map(toTicket);

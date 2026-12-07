@@ -1,4 +1,7 @@
 import { ReviewList, type ReviewItem } from "@/components/ReviewList";
+import { SpotCheckList, type SpotItem } from "@/components/SpotCheckList";
+import { dueDrafts } from "@/lib/reminders";
+import { getSettings } from "@/lib/run";
 import { Shell } from "@/components/Shell";
 import { db } from "@/lib/db";
 import { dayCount, shortDate, usd } from "@/lib/format";
@@ -183,6 +186,58 @@ export default async function ReviewPage() {
     .sort((a, b) => b.heldAmount - a.heldAmount)
     .map(({ item }) => item);
 
+  // Spot check: tickets the reader passed, on accounts about to be chased for the review value or more.
+  const settings = await getSettings();
+  const lookbackStart = new Date(Date.parse(`${settings.as_of}T00:00:00Z`) - settings.hold_lookback_days * 86_400_000).toISOString().slice(0, 10);
+  const { data: passData, error: passErr } = await db().from("pass_checks").select("ticket_id,verdict,note");
+  if (passErr) throw new Error(passErr.message);
+  const passes = new Map((passData ?? []).map((p) => [p.ticket_id as string, p]));
+  const allStates = await getStates();
+  const chase = dueDrafts(allStates, settings).filter((d) => Number(d.state.detail.amount ?? 0) >= threshold);
+  const chaseByCustomer = new Map(chase.map((d) => [d.state.customer_id, d]));
+  const passCustomerIds = [...new Set([...chaseByCustomer.keys()])];
+  const passTickets = [
+    ...(await getTicketsForCustomers(passCustomerIds)),
+    ...(await getTicketsByIds([...passes.keys()])),
+  ].filter((t, i, arr) => arr.findIndex((x) => x.ticket_id === t.ticket_id) === i);
+  const passReads = new Map<string, TicketRead>();
+  const passIds = passTickets.map((t) => String(t.ticket_id));
+  for (let i = 0; i < passIds.length; i += 150) {
+    const { data, error: rErr } = await db().from("ticket_reads").select("*").in("ticket_id", passIds.slice(i, i + 150));
+    if (rErr) throw new Error(rErr.message);
+    for (const x of (data ?? []) as TicketRead[]) passReads.set(x.ticket_id, x);
+  }
+  const stateByCustomer = new Map<string, (typeof allStates)[number]>();
+  for (const st of allStates) if (!stateByCustomer.has(st.customer_id)) stateByCustomer.set(st.customer_id, st);
+  const spot: SpotItem[] = passTickets
+    .flatMap((t): SpotItem[] => {
+      const tid = String(t.ticket_id);
+      const check = passes.get(tid);
+      const read = passReads.get(tid);
+      const nothing = !read || (!read.is_dispute && (read.hold_flags ?? []).length === 0 && !(read.is_complaint && (t.status === "open" || t.status === "pending")));
+      const due = chaseByCustomer.get(String(t.customer_id));
+      const recent = stamp(t.created_at).slice(0, 10) >= lookbackStart;
+      if (!check && !(nothing && due && recent)) return [];
+      const about = due?.state ?? stateByCustomer.get(String(t.customer_id));
+      return [
+        {
+          ticket_id: tid,
+          customer: String(about?.detail.customer_name ?? t.customer_name ?? ""),
+          reminder: due ? due.state.invoice_id : about ? `${about.invoice_id}, now held` : "",
+          amount: about ? usd(Number(about.detail.amount ?? 0)) : "",
+          opened: day(t.created_at),
+          subject: String(t.subject ?? ""),
+          from: String(t.requester_name ?? ""),
+          status: String(t.status ?? ""),
+          body: String(t.body ?? ""),
+          read: read?.claim_summary || (read?.is_complaint ? "A complaint, closed by support" : "Nothing for finance"),
+          state: check ? (check.verdict === "missed" ? "missed" : "agree") : "to_check",
+          note: (check?.note as string | null) ?? null,
+        },
+      ];
+    })
+    .sort((a, b) => a.customer.localeCompare(b.customer) || b.opened.localeCompare(a.opened));
+
   const r = run.summary.review;
   const checked = (r?.confirmed ?? 0) + (r?.rejected ?? 0);
   return (
@@ -200,6 +255,14 @@ export default async function ReviewPage() {
       <div className="mt-6">
         <ReviewList items={items} threshold={usd(threshold)} />
       </div>
+      <section className="mt-10">
+        <h2 className="text-[15px] font-semibold">Spot check: tickets the reader passed</h2>
+        <p className="mb-3 max-w-[90ch] text-[13px] text-muted">
+          The queue above only shows what the reader flagged. These are tickets from the last {settings.hold_lookback_days} days that it read as nothing for finance,
+          on accounts with a reminder of {usd(threshold)} or more due. Agree, or say what it missed and a hold is added. Any miss keeps automatic sending locked.
+        </p>
+        <SpotCheckList items={spot} />
+      </section>
     </Shell>
   );
 }

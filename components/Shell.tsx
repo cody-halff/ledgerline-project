@@ -63,6 +63,7 @@ export function Shell({
           {item("/source", "source", "Source data")}
           {item("/audit", "audit", "Audit trail")}
           {item("/settings", "settings", "Settings")}
+          {item("/help", "help", "Help")}
         </nav>
       </aside>
       <main className="min-w-0 flex-1 px-5 py-6 md:px-8">{children}</main>

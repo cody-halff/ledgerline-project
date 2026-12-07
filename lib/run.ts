@@ -146,9 +146,19 @@ export async function executeRun() {
   // tickets stop holding it. "Corrected": a corrected invoice was issued, handled after the sort.
   const disputeRows = await getDisputeRows();
   const settledTickets = new Set(disputeRows.filter((d) => d.status === "stands").flatMap((d) => d.ticket_ids));
+  // Spot checks: where a person says the reader passed a ticket it should have held on, the hold is added.
+  const { data: passRows, error: passErr } = await supa.from("pass_checks").select("ticket_id,verdict,note");
+  if (passErr) throw new Error(passErr.message);
+  const missedNote = new Map((passRows ?? []).filter((p) => p.verdict === "missed").map((p) => [p.ticket_id as string, (p.note as string | null) ?? ""]));
   const aiById = new Map(
     stored.map((r) => {
       const overruled = verdictByTicket.get(r.ticket_id) === "rejected" || settledTickets.has(r.ticket_id);
+      if (missedNote.has(r.ticket_id)) {
+        return [
+          r.ticket_id,
+          { ...r, hold_flags: [...new Set([...(r.hold_flags ?? []), "hold added by a person"])], trigger_sentence: r.trigger_sentence ?? missedNote.get(r.ticket_id) ?? null },
+        ];
+      }
       return [
         r.ticket_id,
         overruled
@@ -207,7 +217,15 @@ export async function executeRun() {
   }
   const needsReview = (tid: string) =>
     (heldByTicket.get(tid) ?? 0) >= settings.review_threshold && !verdictByTicket.has(tid);
-  const review = { threshold: settings.review_threshold, toReview: 0, toReviewAmount: 0, confirmed: 0, rejected: 0 };
+  const review = {
+    threshold: settings.review_threshold,
+    toReview: 0,
+    toReviewAmount: 0,
+    confirmed: 0,
+    rejected: 0,
+    passAgreed: (passRows ?? []).filter((p) => p.verdict === "agree").length,
+    passMissed: missedNote.size,
+  };
   for (const [tid, amount] of heldByTicket) {
     if (needsReview(tid)) {
       review.toReview += 1;
@@ -286,7 +304,7 @@ export async function executeRun() {
     readComparison: comparison,
     reader: { tag: readerTag(), stale: staleReads },
     disputes: disputeCounts(out.states, disputeRows, settings),
-    reminders: reminderCounts(dueDrafts(out.states, settings), await getReminderRows()),
+    reminders: reminderCounts(dueDrafts(out.states, settings), await getReminderRows(), settings),
     review,
     topAccountSentUnread: 0,
   };

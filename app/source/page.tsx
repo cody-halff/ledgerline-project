@@ -1,3 +1,6 @@
+import { db } from "@/lib/db";
+import { UploadPanel } from "@/components/UploadPanel";
+import { FILE_KINDS } from "@/lib/upload";
 import Link from "next/link";
 import { DataTable, type Column, type Row } from "@/components/DataTable";
 import { Shell } from "@/components/Shell";
@@ -297,6 +300,14 @@ export default async function SourcePage(props: { searchParams: Promise<{ t?: st
   const run = await getLatestRun();
   const states = run ? await getStates() : [];
   const view = await build(tab, all, states);
+  const { data: uploads } = await db().from("events").select("at,detail").eq("action", "file_uploaded").order("id", { ascending: false }).limit(3);
+  const recent = (uploads ?? []).map((u) => {
+    const d = u.detail as { file?: string; added?: number; updated?: number };
+    return {
+      when: new Date(u.at as string).toLocaleString("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }),
+      text: `${d.file ?? "file"}, ${d.added ?? 0} new and ${d.updated ?? 0} updated`,
+    };
+  });
 
   return (
     <Shell run={run} current="source">
@@ -305,7 +316,10 @@ export default async function SourcePage(props: { searchParams: Promise<{ t?: st
         The records the tool works from, as loaded from the data room. Columns starting with &ldquo;Label&rdquo; are
         added by the tool.
       </p>
-      <div className="mt-4 flex flex-wrap items-center gap-1 border-b border-rule">
+      <div className="mt-4">
+        <UploadPanel kinds={FILE_KINDS.map((k) => ({ label: k.label, needs: k.needs.join(", "), also: k.also }))} recent={recent} />
+      </div>
+      <div className="mt-6 flex flex-wrap items-center gap-1 border-b border-rule">
         {TABS.map((t) => (
           <Link
             key={t.key}
