@@ -217,7 +217,7 @@ export function ReminderList({ items, openId }: { items: ReminderItem[]; openId:
                                   id={`b-${i.invoice_id}`}
                                   value={e.body}
                                   onChange={(ev) => patch(i, { body: ev.target.value })}
-                                  rows={Math.min(22, Math.max(12, e.body.split("\n").length + 2))}
+                                  rows={Math.min(26, Math.max(16, e.body.split("\n").length + 5))}
                                   className="w-full rounded-md border border-rule bg-surface px-2 py-1.5 leading-relaxed"
                                 />
                               </div>
