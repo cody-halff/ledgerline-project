@@ -138,3 +138,9 @@ export const SETTING_META: Record<keyof Settings, { label: string; description: 
     description: "Hours a reminder sits in the queue before the daily run sends it, so a person can take it out.",
   },
 };
+
+/** The pay link shipped with the data room is made up. A reminder carrying it must not go to a customer. */
+export function isPlaceholderLink(link: string | null | undefined): boolean {
+  const l = String(link ?? "").trim();
+  return !l || /\.example(\/|$)/.test(l) || !l.startsWith("https://");
+}

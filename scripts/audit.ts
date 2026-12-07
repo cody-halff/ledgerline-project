@@ -11,7 +11,7 @@ import { matchPayment } from "../lib/engine/match";
 import { runEngine } from "../lib/engine/sort";
 import { readTicketByRule } from "../lib/engine/tickets";
 import { classify, dueDrafts, reminderCounts, stageReadiness, type ReminderRow } from "../lib/reminders";
-import { DEFAULT_SETTINGS } from "../lib/settings";
+import { DEFAULT_SETTINGS, isPlaceholderLink } from "../lib/settings";
 import { buildDraft, TEMPLATES } from "../lib/templates";
 import type { Customer, Invoice, InvoiceState, Payment, Settings, Ticket, TicketRead } from "../lib/types";
 import { detectKind } from "../lib/upload";
@@ -207,6 +207,8 @@ process.env = env;
 
 // ---------- 10. Settings
 check("settings: no default is null (the settings table refuses nulls, which broke Reload)", Object.entries(DEFAULT_SETTINGS).every(([, v]) => v !== null && v !== undefined), Object.entries(DEFAULT_SETTINGS).filter(([, v]) => v === null || v === undefined).map(([k]) => k).join(", "));
+
+eq("pay link: the data room placeholder is recognised, a real address is not", [isPlaceholderLink(DEFAULT_SETTINGS.payment_link_base), isPlaceholderLink(""), isPlaceholderLink("https://pay.ledgerline.com/i/")], [true, true, false]);
 
 // ---------- 11. A disputed charge that repeats
 {

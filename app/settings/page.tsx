@@ -52,6 +52,7 @@ export default async function SettingsPage() {
       ],
     },
     { key: "sender_name", section: "Email delivery", label: meta.sender_name.label, description: meta.sender_name.description, kind: "text", value: settings.sender_name },
+    { key: "payment_link_base", section: "Email delivery", label: meta.payment_link_base.label, description: "The start of the pay link in each reminder; the invoice number is added to the end. The data room has no real one, so this is a placeholder and live delivery is refused until it is replaced.", kind: "text", value: settings.payment_link_base },
     {
       key: "auto_send_wait_hours",
       section: "Sending without review",
@@ -114,7 +115,6 @@ export default async function SettingsPage() {
     ["Reminder schedule", `Courtesy ${-settings.stage_days.courtesy} days before due; then ${settings.stage_days.first}, ${settings.stage_days.second} and ${settings.stage_days.final} days past due`, "Collections policy"],
     ["Card write-off", `${settings.writeoff_days} days, warning ${settings.writeoff_warning_days} days before`, "Collections policy"],
     ["Books date", settings.as_of, "The data room is a snapshot"],
-    ["Payment link", settings.payment_link_base, "Placeholder: the data room has none"],
     ["Never automatic", "Second reminder, final notice, any top account, any edited wording", "COO's conditions"],
   ];
 

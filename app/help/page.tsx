@@ -153,7 +153,11 @@ export default async function HelpPage() {
             head={["Rule", "How it works"]}
             rows={[
               ["No reminder to someone who has paid", "Any invoice a waiting receipt could be for is held, even on a weak match. If the bank file is not up to date, nothing sends on its own."],
+              ["No sending while a receipt is unexplained", "If a receipt cannot be placed with any customer, someone has paid and the tool does not know who. Nothing sends on its own until a person says who paid, or rules the receipt out, under Receipts to apply."],
               ["No reminder over a dispute or complaint", "The AI Reader's flags hold the invoice. Every hold of size is checked by a person, and tickets it passed are spot-checked."],
+              ["No relying on one AI read", "Every ticket is read twice, separately. If the two answers differ, the invoice is held on the more cautious one and a person decides, whatever the amount."],
+              ["No chasing the next bill of a disputed charge", "If a customer is disputing an invoice, a later invoice of theirs for exactly the same amount is held with it."],
+              ["No dead links to customers", "Live delivery is refused while the pay link is the placeholder from the data room."],
               ["No double chasing", `Nothing sends on its own until earlier reminders have been loaded. No invoice is chased twice within ${s.min_days_between_reminders} days, whatever the stage.`],
               ["Nothing unread to a top account", "Those reminders always go to a person first."],
               ["No threats", "The final notice is always read by a person. Edited wording is checked before it goes."],
@@ -201,17 +205,23 @@ export default async function HelpPage() {
 
         <Section id="email" title="Going live with email">
           <p className="max-w-[85ch]">
-            Today the tool is in test mode: every message it sends is redirected to one test inbox, with the intended recipient shown in the subject. To send to customers, three things
-            are needed, in this order.
+            Today the tool is in test mode: every message it sends is redirected to one test inbox, with the intended recipient shown in the subject. To send to customers, four things
+            are needed, in this order. The switch in step 4 refuses until the first three are done.
           </p>
           <Table
             head={["Step", "Who", "What to do"]}
             rows={[
               ["1. Verify the sending domain", "IT, with access to Ledgerline's DNS", "In the email service (Resend), add ledgerline.com as a domain and add the SPF and DKIM records it gives you to DNS. Add a DMARC record if there is not one. Wait for the service to show the domain as verified."],
               ["2. Set the sender address", "Whoever manages the hosting (Vercel)", "Add an environment variable EMAIL_FROM, for example \"Ledgerline Billing <ar@ledgerline.com>\", and redeploy. Reminders are then sent as the shared AR mailbox, so replies land where they do today."],
-              ["3. Switch delivery to live", "VP Finance", <>On <L href="/settings">Settings</L>, change Email delivery from Test to Live. The option is locked until step 2 is done. The change is recorded.</>],
+              ["3. Set the real pay link", "Controller", <>On <L href="/settings">Settings</L>, replace the Payment link with the start of Ledgerline&apos;s real pay address. The data room has none, so the one there is a placeholder that leads nowhere.</>],
+              ["4. Switch delivery to live", "VP Finance", <>On <L href="/settings">Settings</L>, change Email delivery from Test to Live. The option is refused until steps 2 and 3 are done. The change is recorded.</>],
             ]}
           />
+          <p className="max-w-[85ch]">
+            <span className="font-semibold">The invoice is not attached.</span> Ledgerline&apos;s own templates point to the pay link and do not attach the invoice, and the tool follows
+            them. It also could not attach one today: the data room holds each invoice&apos;s total, not the document or its lines, and a made-up copy of an invoice is worse than
+            none. Once QuickBooks is connected the reminder can carry the real PDF.
+          </p>
           <p className="max-w-[85ch] text-muted">
             Before step 3: load the reminder history, and ask the Google Workspace admin for read access to the ar@ sent folder so reminders sent by hand are picked up. The contact
             addresses in the data room are fictional, so do not go live against this data.

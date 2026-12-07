@@ -20,6 +20,10 @@ export async function sendEmail(input: { to: string; subject: string; body: stri
   if (!status.connected) throw new Error("No email service is connected yet. Use Open in my email.");
   if (!status.live && !status.testInbox) throw new Error("The test inbox is not set, so nothing can be sent safely.");
   const redirected = !status.live;
+  // A made-up link or address must never reach a customer, whatever the settings say.
+  if (!redirected && /\.example\b/.test(`${input.to} ${input.body}`)) {
+    throw new Error("Not sent: this message has a placeholder pay link or a made-up address in it. Set the real pay link in Settings first.");
+  }
   const to = redirected ? (status.testInbox as string) : input.to;
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",

@@ -106,3 +106,44 @@ All load. An unknown group gives "not found". No browser console errors on the r
 
 One full reload: 291 tickets read and 17 briefs written, about 129,000 tokens in and 60,000 out, roughly
 $0.86. Two test emails to the test inbox.
+
+## Follow-up the same day
+
+### Automatic batch, tested with the owner's go-ahead
+
+| Check | Result |
+|---|---|
+| Switching a stage on before it is ready | Refused three times, each time naming what was missing |
+| Daily run with the one-day wait | 0 sent, 14 waiting |
+| The batch button | 14 sent, all redirected to the test inbox, none to a customer, none edited, no unfilled fields |
+| A reminder marked "don't send" beforehand | Left out |
+| The button pressed again | 0 sent |
+| Daily run once the wait had passed | Sent exactly the 1 that was due |
+| Top accounts, second and final reminders | None sent |
+
+All 15 were undone and every setting put back. The lock refuses again.
+
+### Found while closing the "What it gets wrong" page
+
+8. **The tool would have chased the next invoice of a charge the customer is disputing.** Two customers
+   (Wexler Media, Banerjee Petrov Engineers) dispute one invoice and have a later one for exactly the
+   same amount, queued for a courtesy note. A later invoice for the same amount is now held with the
+   disputed one. Disputed went from 16 to 18 invoices, Clear to chase from 29 to 27.
+9. **A credit on a monthly invoice was shown for one month only.** The brief now says it repeats and
+   gives the total across the contract term.
+10. **A receipt the tool could match to no customer did nothing.** It now stops automatic sending and
+    warns on the Reminders page until a person says who paid or rules it out. In the replay of 2,559
+    damaged receipts, all 7 missed part-payments were of this kind.
+11. **Live delivery would have sent a placeholder pay link.** Live is now refused until a real pay link
+    is set, and a message with a placeholder link or a made-up address cannot be sent to a customer.
+12. **"1 days late".** Fixed.
+
+### Measured
+
+| Question | Answer |
+|---|---|
+| Does the reader give the same answer twice? | Read all 297 tickets twice: 2 differed, neither holding an invoice |
+| Does it pass tickets it should flag? | 257 passed tickets re-read one by one by a second AI reviewer during the build: 0 should have held an invoice, 3 borderline. Not yet checked by Ledgerline staff. |
+| Is it fooled by the tickets that fool keywords? | It now reads all 24 keyword-flagged tickets: agrees on 23, rejects 1 (a staff "supervising attorney"), and adds 7 holds no keyword finds |
+
+The rule and calculation script now has 100 checks, all passing.

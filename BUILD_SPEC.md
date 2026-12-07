@@ -4,6 +4,37 @@ Scaleworks AI Operator Challenge. Process chosen: FIN-1 (collections and payment
 
 Status: draft 6. Core scope cut down, group order fixed, backtest stress-tested, and unreviewed sending switched off to start, all after Cody's review. Stack confirmed from the repository: Next.js 16, React 19, Tailwind 4, TypeScript, deployed from `main`.
 
+## 0. As built at hand-in
+
+Sections 1 to 14 are the design as first written. This section says where the build ended up. The app's
+Help page is the current description of how it works; `AUDIT.md` is the test record.
+
+| Spec step | Built | Notes |
+|---|---|---|
+| 1. Sort every open invoice | Yes | Seven groups. Two rules added after running on the records: a complaint up to 30 days before the invoice counts, and a later invoice for the same amount as a disputed one is held with it. |
+| 2. Draft reminders | Yes | Ledgerline's four templates filled by code. Edited in the app, with an AI check on edits only. Sent from the tool (test inbox) or from the person's own mail. |
+| 3. Briefs | Disputes only | Brief with contract arithmetic, a credit where the customer's own numbers allow, and whether it repeats across the term. Briefs for accounts on hold are not built. |
+| 4. The AR Specialist's queue | Yes | Reminders to send, Disputes to decide, Receipts to apply, AI Reader checks. |
+| 5. Status page | Yes | Overview, with thirteen months of overdue history and the checks on each run. |
+
+Added beyond the spec:
+
+| Addition | Why |
+|---|---|
+| AI Reader checks and spot check | A person reviews any AI hold of $5,000 or more and samples what it passed. Overruled reads become examples for the reader. |
+| Second read | The reader is not repeatable, so every ticket is read twice and a disagreement goes to a person. |
+| Automatic sending with a readiness lock | Courtesy note and first reminder only, after 30 reviewed sends, 10 working days and no misses. |
+| Reminder history and the seven-day gap | The data room has no record of reminders already sent. Nothing sends on its own until history is loaded. |
+| Unplaced receipt stop | A receipt the tool can match to no customer stops automatic sending until a person places it. |
+| Cash application | Apply, pick between invoices, rule out, place with a customer, undo, export for QuickBooks. |
+| Dispute workflow | Decide, VP Finance approval above the limit, reissue, reopen, three-day clock, who is holding each one. |
+| File loading | Six file kinds recognised by their columns. |
+| Daily run on a timer | 5am Central. |
+| Audit trail, Settings, Help, What it gets wrong | Every action recorded and reversible; every limit stated. |
+
+Not built: logins, QuickBooks and ar@ mailbox connections, a failed-card message, reading customer
+replies, attaching invoice PDFs.
+
 ## 1. Why this process
 
 Headline for the demo and the status page: a tool working from QuickBooks status alone would have sent 120 reminders for already-paid invoices in the last 12 months. The payment check here, backtested on 2,559 receipts, sent none.

@@ -59,13 +59,18 @@ create index invoice_state_grp_idx on public.invoice_state (grp);
 create table public.payment_matches (
   payment_id text primary key, run_id bigint, how text not null, confidence text not null,
   candidates jsonb not null default '[]'::jsonb, proposed_invoice_id text,
-  status text not null default 'proposed', decided_by text, decided_at timestamptz
+  -- proposed (the tool's match), applied, rejected (ruled out), or placed (a person said which customer paid)
+  status text not null default 'proposed', decided_by text, decided_at timestamptz,
+  applied_invoice_id text, prior_status text, note text, placed_customer_id text
 );
 create table public.ticket_reads (
   ticket_id text primary key, is_dispute boolean, withholding boolean, invoice_ref text,
   claim_type text, claim_summary text, is_complaint boolean, hold_flags text[],
   trigger_sentence text, source text not null default 'rule', model text,
-  read_at timestamptz not null default now()
+  read_at timestamptz not null default now(),
+  -- Every ticket is read twice by the AI. agrees is false when the two verdicts differed;
+  -- second holds both verdicts in words: {first, second}.
+  agrees boolean, second jsonb
 );
 -- A person's check of one AI read. "rejected" releases the hold and becomes an example for the reader.
 create table public.read_reviews (
@@ -83,12 +88,48 @@ create table public.events (
 );
 create index events_invoice_idx on public.events (invoice_id);
 
+-- One row per reminder a person or the tool has dealt with: sent, or deliberately not sent.
+create table public.reminders (
+  invoice_id text not null, stage text not null, status text not null,
+  to_name text, to_email text, subject text not null, body text not null,
+  edited boolean not null default false, tone jsonb,
+  sent_by text not null default 'AR Specialist', sent_at timestamptz not null default now(),
+  -- own_mail, tool, tool_test (redirected to the test inbox) or before_tool (loaded history)
+  delivery text not null default 'own_mail', provider_id text, delivered_to text,
+  automatic boolean not null default false, skip_reason text,
+  primary key (invoice_id, stage)
+);
+-- When each due reminder first appeared, so an automatic one waits a day before it sends.
+create table public.reminder_queue (
+  invoice_id text not null, stage text not null, first_seen_at timestamptz not null default now(),
+  primary key (invoice_id, stage)
+);
+-- One row per disputed invoice: the brief, then the decision and each sign-off.
+create table public.disputes (
+  invoice_id text primary key, ticket_ids text[] not null default '{}',
+  brief jsonb not null default '{}'::jsonb, brief_reader text,
+  status text not null default 'to_decide', decision text, credit numeric, corrected_amount numeric,
+  decision_note text, decided_by text, decided_at timestamptz, approved_by text, approved_at timestamptz,
+  closed_at timestamptz, sent_to_owner_at timestamptz, created_at timestamptz not null default now()
+);
+-- A person's spot check of a ticket the AI Reader passed. "missed" adds a hold.
+create table public.pass_checks (
+  ticket_id text primary key, verdict text not null, note text,
+  checked_by text not null default 'AR Specialist', checked_at timestamptz not null default now()
+);
+-- Minutes a day spent on replies and on chasing colleagues, entered by the AR Specialist.
+create table public.time_log (
+  day date primary key, replies_minutes integer not null default 0, chasing_minutes integer not null default 0,
+  note text, logged_at timestamptz not null default now()
+);
+
 -- Row level security on, with no policies: only the server key can read or write.
 do $$
 declare t text;
 begin
   foreach t in array array['customers','contacts','contracts','invoices','payments','tickets',
-                           'settings','runs','invoice_state','payment_matches','ticket_reads','events']
+                           'settings','runs','invoice_state','payment_matches','ticket_reads','events',
+                           'reminders','reminder_queue','disputes','pass_checks','time_log']
   loop execute format('alter table public.%I enable row level security', t); end loop;
 end $$;
 

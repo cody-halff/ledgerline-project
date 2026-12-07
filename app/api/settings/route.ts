@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import { getLatestRun } from "@/lib/read";
 import { getReminderRows, stageReadiness } from "@/lib/reminders";
 import { executeRun, getSettings } from "@/lib/run";
-import { SETTING_META } from "@/lib/settings";
+import { isPlaceholderLink, SETTING_META } from "@/lib/settings";
 import type { Settings } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -37,6 +37,11 @@ const EDITABLE: Partial<Record<keyof Settings, (v: unknown) => unknown>> = {
       throw new Error("Live delivery needs a sender address on a verified domain first (EMAIL_FROM in the hosting settings).");
     }
     return mode;
+  },
+  payment_link_base: (v) => {
+    const link = String(v ?? "").trim().slice(0, 200);
+    if (!/^https:\/\/[^\s]+$/.test(link)) throw new Error("Enter the pay link as a full address starting with https://.");
+    return link;
   },
   auto_send_wait_hours: whole(0, 72),
   min_days_between_reminders: whole(0, 60),
@@ -78,6 +83,11 @@ export async function POST(request: Request) {
       return { key, value: check(changes[key]), label: SETTING_META[key].label, description: SETTING_META[key].description };
     });
     const supa = db();
+    // A reminder with a dead pay link must never reach a customer.
+    if (rows.some((r) => r.key === "email_mode" && r.value === "live")) {
+      const link = String(rows.find((r) => r.key === "payment_link_base")?.value ?? (await getSettings()).payment_link_base);
+      if (isPlaceholderLink(link)) throw new Error("Live delivery needs the real pay link first. The one in Settings is a placeholder, so every reminder would carry a dead link.");
+    }
     // A stage can only be switched to automatic once it has earned it under full review.
     const turningOn = rows.find((r) => r.key === "auto_send_stages");
     if (turningOn) {
