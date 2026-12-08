@@ -59,6 +59,8 @@ export function DisputeList({ items, openId, canSend, sendNote }: { items: Dispu
   const start = items.find((i) => i.invoice_id === openId);
   const [tab, setTab] = useState(start ? (TABS.find((t) => t.match(start.status))?.key ?? "to_decide") : "to_decide");
   const [open, setOpen] = useState<string | null>(start?.invoice_id ?? null);
+  // After an action the dispute moves to another step. Follow it there instead of leaving an empty spot.
+  const [follow, setFollow] = useState<{ id: string; from: DisputeItem["status"] } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [credit, setCredit] = useState<Record<string, string>>({});
@@ -72,6 +74,8 @@ export function DisputeList({ items, openId, canSend, sendNote }: { items: Dispu
       const res = await fetch("/api/dispute", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ invoice_id: i.invoice_id, ...payload }) });
       const body = await res.json();
       if (!body.ok) throw new Error(body.error ?? "That did not work.");
+      setFollow({ id: i.invoice_id, from: i.status });
+      setOpen(i.invoice_id);
       router.refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -80,7 +84,21 @@ export function DisputeList({ items, openId, canSend, sendNote }: { items: Dispu
     }
   }
 
-  const current = TABS.find((t) => t.key === tab) ?? TABS[0];
+  const followed = follow ? items.find((i) => i.invoice_id === follow.id) : undefined;
+  const moved = followed && follow && followed.status !== follow.from ? followed : undefined;
+  const activeTab = moved ? (TABS.find((t) => t.match(moved.status))?.key ?? tab) : tab;
+  const current = TABS.find((t) => t.key === activeTab) ?? TABS[0];
+  const movedLine = !moved
+    ? null
+    : moved.status === "to_approve"
+      ? `Decided, not resolved yet. The credit is over ${usd(moved.limit)}, so it is now with the VP Finance. Next step: "Approve the credit".`
+      : moved.status === "to_reissue"
+        ? `Not resolved yet. Next step: issue the corrected invoice in QuickBooks, then press "Corrected invoice issued".`
+        : moved.status === "corrected"
+          ? "Resolved. The corrected invoice is issued and the old one is off the overdue list."
+          : moved.status === "stands"
+            ? "Resolved. The invoice stands and goes back to collections."
+            : "Back with the account manager to decide.";
   const shown = items.filter((i) => current.match(i.status));
 
   return (
@@ -90,9 +108,12 @@ export function DisputeList({ items, openId, canSend, sendNote }: { items: Dispu
           <button
             key={t.key}
             role="tab"
-            aria-selected={tab === t.key}
-            onClick={() => setTab(t.key)}
-            className={`-mb-px border-b-2 px-3 py-2 text-[13px] ${tab === t.key ? "border-ink font-semibold text-ink" : "border-transparent text-muted hover:text-ink"}`}
+            aria-selected={activeTab === t.key}
+            onClick={() => {
+              setFollow(null);
+              setTab(t.key);
+            }}
+            className={`-mb-px border-b-2 px-3 py-2 text-[13px] ${activeTab === t.key ? "border-ink font-semibold text-ink" : "border-transparent text-muted hover:text-ink"}`}
           >
             {t.label} <span className="font-normal text-muted">{items.filter((i) => t.match(i.status)).length}</span>
           </button>
@@ -101,6 +122,14 @@ export function DisputeList({ items, openId, canSend, sendNote }: { items: Dispu
       {error && (
         <p role="alert" className="mt-3 text-[13px] font-medium text-card">
           {error}
+        </p>
+      )}
+      {moved && movedLine && (
+        <p role="status" className="mt-3 rounded-md border border-rule bg-surface px-3 py-2 text-[13px]">
+          <span className="font-semibold">
+            {moved.customer}, {moved.invoice_id}.
+          </span>{" "}
+          {movedLine}
         </p>
       )}
       {shown.length === 0 ? (
@@ -117,7 +146,7 @@ export function DisputeList({ items, openId, canSend, sendNote }: { items: Dispu
                 <th className={th}>Claim</th>
                 <th className={`${th} text-right`}>Credit if right</th>
                 <th className={th}>With</th>
-                <th className={th}>{tab === "resolved" ? "Outcome" : "Clock"}</th>
+                <th className={th}>{activeTab === "resolved" ? "Outcome" : "Clock"}</th>
               </tr>
             </thead>
             <tbody>
@@ -144,7 +173,7 @@ export function DisputeList({ items, openId, canSend, sendNote }: { items: Dispu
                       <td className={td}>{i.claim}</td>
                       <td className={`${td} text-right whitespace-nowrap`}>{i.credit !== null ? i.creditText : <span className="text-muted">Not in records</span>}</td>
                       <td className={`${td} whitespace-nowrap`}>{i.holder}</td>
-                      <td className={`${td} ${i.clockLate ? "font-medium text-card" : ""}`}>{tab === "resolved" ? i.outcome : i.clock}</td>
+                      <td className={`${td} ${i.clockLate ? "font-medium text-card" : ""}`}>{activeTab === "resolved" ? i.outcome : i.clock}</td>
                     </tr>
                     {isOpen && (
                       <tr className="border-b border-rule bg-bg">
