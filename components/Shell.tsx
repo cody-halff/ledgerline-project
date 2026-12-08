@@ -13,13 +13,13 @@ export function Shell({
   current: string;
   children: React.ReactNode;
 }) {
-  const item = (href: string, key: string, label: React.ReactNode, count?: number) => (
+  const item = (href: string, key: string, label: React.ReactNode, count?: number, active = current === key) => (
     <Link
       key={key}
       href={href}
-      aria-current={current === key ? "page" : undefined}
+      aria-current={active ? "page" : undefined}
       className={`flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 ${
-        current === key ? "bg-ink/[0.06] font-semibold text-ink" : "text-ink/80 hover:bg-ink/[0.04]"
+        active ? "bg-ink/[0.06] font-semibold text-ink" : "text-ink/80 hover:bg-ink/[0.04]"
       }`}
     >
       <span className="inline-flex items-center gap-2">{label}</span>
@@ -27,6 +27,9 @@ export function Shell({
     </Link>
   );
   const groups = run?.summary.groups;
+  // The group list duplicates most of "To do", so it stays folded unless a group page is open.
+  // Cash to apply is reached from "Receipts to apply" in To do, so it does not unfold the list.
+  const groupOpen = (GROUP_ORDER as readonly string[]).includes(current) && current !== "cash_to_apply";
 
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
@@ -42,18 +45,27 @@ export function Shell({
           {item("/", "overview", "Overview")}
           {item("/targets", "targets", "Against the targets")}
           {item("/group/all", "all", "All open invoices", run?.summary.open)}
-          <p className="hidden px-2.5 pt-4 pb-1 text-[12px] text-muted md:block">Invoices by group</p>
-          {GROUP_ORDER.map((g) =>
-            item(
-              `/group/${g}`,
-              g,
-              <>
-                <span aria-hidden className={`inline-block h-2.5 w-2.5 rounded-sm ${GROUP_STYLE[g].bg}`} />
-                {GROUP_STYLE[g].label}
-              </>,
-              groups?.[g].count,
-            ),
-          )}
+          <details open={groupOpen} className="group w-full md:pt-3">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-ink/80 hover:bg-ink/[0.04] [&::-webkit-details-marker]:hidden">
+              <span>Invoices by group</span>
+              <svg aria-hidden viewBox="0 0 12 12" className="h-3 w-3 text-muted transition-transform group-open:rotate-90">
+                <path d="M4 2l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </summary>
+            <div className="flex flex-wrap gap-x-1 gap-y-0.5 pt-0.5 md:block md:space-y-0.5 md:pl-2">
+              {GROUP_ORDER.map((g) =>
+                item(
+                  `/group/${g}`,
+                  g,
+                  <>
+                    <span aria-hidden className={`inline-block h-2.5 w-2.5 rounded-sm ${GROUP_STYLE[g].bg}`} />
+                    {GROUP_STYLE[g].label}
+                  </>,
+                  groups?.[g].count,
+                ),
+              )}
+            </div>
+          </details>
           <p className="hidden px-2.5 pt-4 pb-1 text-[12px] text-muted md:block">To do</p>
           {item("/reminders", "reminders", "Reminders to send", run?.summary.reminders?.toSend)}
           {item("/reminders?show=cards#card-notices", "cards", "Failed-card notices", run?.summary.reminders?.cardNotices)}
@@ -63,7 +75,7 @@ export function Shell({
             "Disputes to decide",
             run?.summary.disputes ? run.summary.disputes.toDecide + run.summary.disputes.toApprove + run.summary.disputes.toReissue : undefined,
           )}
-          {item("/group/cash_to_apply", "cash", "Receipts to apply", run?.summary.unappliedPayments)}
+          {item("/group/cash_to_apply", "cash", "Receipts to apply", run?.summary.unappliedPayments, current === "cash_to_apply")}
           {item("/review", "review", "AI Reader checks", run?.summary.review?.toReview)}
           <p className="hidden px-2.5 pt-4 pb-1 text-[12px] text-muted md:block">Records</p>
           {item("/source", "source", "Source data")}
