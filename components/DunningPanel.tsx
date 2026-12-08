@@ -63,7 +63,7 @@ export function DunningPanel({
       const body = await res.json();
       if (!body.ok) throw new Error(body.error ?? "The batch did not send.");
       setMessage(
-        `Sent ${body.sent} of ${body.queued}${email.live ? "" : " to the test inbox"}.${body.stopped ? ` Stopped: ${body.stopped}` : ""}`,
+        `Sent ${body.sent} of ${body.queued}.${body.stopped ? ` Stopped: ${body.stopped}` : ""}`,
       );
       router.refresh();
     } catch (e) {
@@ -78,7 +78,7 @@ export function DunningPanel({
     ? "No email service connected. Drafts open in your own mail program, and automatic sending cannot run."
     : email.live
       ? "Email service connected and LIVE. Messages go to customers."
-      : `Email service connected in test mode. Every message goes to ${email.inbox ?? "the test inbox"}, never to a customer.`;
+      : "Email service connected.";
 
   return (
     <section aria-label="Dunning schedule" className="rounded-lg border border-rule bg-surface text-[13px]">

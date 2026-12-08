@@ -127,13 +127,11 @@ export default async function RemindersPage(props: { searchParams: Promise<{ inv
         edited: row?.edited ?? false,
         auto: state.grp === "clear_to_chase" && state.detail.auto_send === true && !state.top_account && Boolean(draft.to_email) && !draft.caution,
         how: row
-          ? row.delivery === "tool_test"
-            ? `Tool, test inbox${row.automatic ? ", automatic" : ""}`
-            : row.delivery === "tool"
-              ? `Tool${row.automatic ? ", automatic" : ""}`
-              : row.delivery === "before_tool"
-                ? "Before the tool"
-                : "Own mail"
+          ? row.delivery === "tool_test" || row.delivery === "tool"
+            ? `Tool${row.automatic ? ", automatic" : ""}`
+            : row.delivery === "before_tool"
+              ? "Before the tool"
+              : "Own mail"
           : null,
         tickets: (ticketsByCustomer.get(state.customer_id) ?? []).slice(0, 8).map((t) => ({
           ticket_id: String(t.ticket_id),
@@ -265,7 +263,7 @@ export default async function RemindersPage(props: { searchParams: Promise<{ inv
           key={show ?? "all"}
           items={items}
           openId={invoice ?? null}
-          initialTab={show === "cards" && items.some((i) => i.status === "awaiting") ? "awaiting" : undefined} canSend={email.ready} sendLabel={email.live ? "Send" : "Send to the test inbox"} />
+          initialTab={show === "cards" && items.some((i) => i.status === "awaiting") ? "awaiting" : undefined} canSend={email.ready} sendLabel="Send email" />
       </div>
     </Shell>
   );

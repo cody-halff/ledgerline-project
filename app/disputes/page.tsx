@@ -341,11 +341,7 @@ export default async function DisputesPage(props: { searchParams: Promise<{ invo
           items={items.map((x) => x.item)}
           openId={invoice ?? null}
           canSend={email.ready}
-          sendNote={
-            email.live
-              ? "Staff email addresses are not in the data room, so the address is built from the name."
-              : "Test mode: the brief goes to the test inbox. Staff email addresses are not in the data room, so the address is built from the name."
-          }
+          sendNote="Staff email addresses are not in the data room, so the address is built from the name."
         />
       </div>
     </Shell>
