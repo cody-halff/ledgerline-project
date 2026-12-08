@@ -196,3 +196,19 @@ Three things were added so the demo can be recorded from a clean start and can s
 | Start over afterwards | 6 seconds. 297 reads and 18 briefs kept, 0 tickets re-read. Every figure back to the start. No reminders, checks, decisions or time entries left. Failed-card wording unapproved, email in test mode. |
 
 The app was left at that clean start.
+
+## Morning of hand-in, 8 December 2026
+
+| Item | Result |
+|---|---|
+| The daily timer firing on its own (item 2 under "Not tested") | Fired at 5:00am Central. Run completed, nothing sent, recorded in the audit trail as "timer". |
+| Demo recorded on the live app, 6:24 to 6:42am | Receipt applied, AI hold confirmed, dispute sent, decided, approved and reissued, time logged, reminder sent. Every step went through and is in the audit trail. |
+| App reachable with no login | Checked from outside the owner's account. |
+
+Changes after the audit above, all wording or layout:
+
+| Change | Why |
+|---|---|
+| Sidebar: "Invoices by group" is folded until clicked | It repeated most of the To do list below it. |
+| Disputes: after an action the list follows the dispute to its next tab and says what the next step is | A decided dispute looked as if it had vanished. |
+| Send buttons read "Send email" | Plainer. Delivery is unchanged: email stays in test mode, as Settings and Help say. |

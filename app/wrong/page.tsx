@@ -321,8 +321,8 @@ export default async function WrongPage() {
             },
             {
               what: "The daily timer and live delivery",
-              example: "The same daily run started by hand works, and the automatic batch was tested end to end: 15 reminders, all to the test inbox, none twice. The timer itself first fires at 5am Central the morning after hand-in. Sending to real customers needs a sender address on a domain Ledgerline has verified.",
-              size: "2 steps not yet seen running",
+              example: "The same daily run started by hand works, and the automatic batch was tested end to end: 15 reminders, all to the test inbox, none twice. The timer fired on its own for the first time at 5am Central on 8 December 2026: it read, sorted and sent nothing, as it should with no stage set to automatic. Sending to real customers needs a sender address on a domain Ledgerline has verified.",
+              size: "1 step not yet seen running",
               status: "After go-live",
               caught: "Each run writes what it read, sorted and sent to the audit trail. Live delivery stays refused until the sender address exists.",
             },
